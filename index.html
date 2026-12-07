@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#2b0a16">
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
 <title>Dhaasu Bowling</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap">
@@ -43,6 +45,11 @@ button{font:inherit;cursor:pointer}
 #board b{display:block;font-size:1.15em;line-height:1.25;height:1.25em}
 #board .tot{font-weight:800;font-size:1.4em;min-width:2.6em;color:var(--gold)}
 #board tr.on th,#board tr.on td{background:rgba(255,182,39,.16)}
+#stand{list-style:none;margin:.5em 0 0;padding:.5em 0 0;border-top:1px solid rgba(255,244,230,.16);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.1em 1.4em;font-size:clamp(11px,.9vw,18px)}
+#stand li{display:flex;align-items:center;gap:.3em;white-space:nowrap;line-height:1.5}
+#stand .nm{flex:1;overflow:hidden;text-overflow:ellipsis}
+#stand .rk{color:var(--dim);width:1.4em}
+#stand li.on{color:var(--gold);font-weight:800}
 #board em{font-style:normal;color:var(--dim);font-weight:500}
 .dot{display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:.45em;vertical-align:-.05em}
 #flash{position:fixed;left:0;right:0;top:58%;text-align:center;font-weight:800;font-size:clamp(40px,9vw,170px);line-height:1;pointer-events:none;opacity:0;text-shadow:0 .06em 0 rgba(0,0,0,.55)}
@@ -58,7 +65,7 @@ button{font:inherit;cursor:pointer}
       <svg id="mini" viewBox="0 0 100 92" aria-label="Pins"></svg>
       <div><div id="tname"></div><div id="tinfo"></div><div id="thint"></div></div>
     </div>
-    <div class="card"><table id="board"></table></div>
+    <div class="card"><table id="board"></table><ol id="stand" class="hide"></ol></div>
   </div>
   <div id="meter" class="hide"><i></i></div>
   <div id="flash"></div>
@@ -74,7 +81,7 @@ button{font:inherit;cursor:pointer}
   .wait{font-size:clamp(14px,1.2vw,22px);color:var(--dim);font-style:italic}
   .qrc{background:#fff4e6;color:#2b0a16;border-radius:26px;padding:2vw;text-align:center;box-shadow:0 2vh 6vh rgba(0,0,0,.5)}
   #qr{aspect-ratio:1;display:grid;place-items:center;font-size:clamp(14px,1.2vw,22px)}
-  #qr svg{width:100%;height:auto;display:block}
+  #qr img{width:100%;height:auto;display:block;image-rendering:pixelated;background:#fff}
   .qrc p{margin:.4em 0 0;font-size:clamp(14px,1.2vw,22px);font-weight:700}
   #code{font-size:clamp(28px,3.4vw,66px);font-weight:800;line-height:1.05;letter-spacing:.06em}
   #jurl{font-size:clamp(10px,.8vw,14px);word-break:break-all;color:#7a4352;line-height:1.3}
@@ -82,7 +89,8 @@ button{font:inherit;cursor:pointer}
   .err{color:#ff8fa3;font-weight:700}
   #over .box{text-align:center;max-width:900px}
   #olist{list-style:none;padding:0;margin:1em auto;font-size:clamp(18px,2vw,40px);line-height:1.5;max-width:700px}
-  #olist li{display:flex;justify-content:space-between;gap:1em;border-bottom:1px solid rgba(255,244,230,.15)}
+  #olist.many{columns:2;column-gap:3em;font-size:clamp(15px,1.5vw,30px);max-width:1100px}
+#olist li{break-inside:avoid;display:flex;justify-content:space-between;gap:1em;border-bottom:1px solid rgba(255,244,230,.15)}
   @media(max-width:700px){.lgrid{grid-template-columns:1fr}}
   </style>
   <div id="lobby" class="ov">
@@ -91,7 +99,7 @@ button{font:inherit;cursor:pointer}
         <h1 class="big">Dhaasu<br>Bowling</h1>
         <p class="tag">Console nahi chahiye. Phone hi tumhara ball hai.</p>
         <ol class="steps">
-          <li>Har player apne phone se QR scan kare (max 4)</li>
+          <li>Har player apne phone se QR scan kare (max 15)</li>
           <li>Naam daal ke <b>Join</b> dabao, motion permission Allow karo</li>
           <li>Pehla player phone pe <b>Start</b> dabaye</li>
         </ol>
@@ -2507,7 +2515,8 @@ const JOIN=(Q.get('join')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const COLORS=['#ffb627','#2ec4b6','#ff5d8f','#9ad94b'];
+const COLORS=['#ffb627','#2ec4b6','#ff5d8f','#9ad94b','#5ab0ff','#c792ea','#ff8a3d','#f9f871','#ff6b6b','#7ee8fa','#ffffff','#d4a373','#4ee08f','#ff9de2','#b8b8ff'];
+const MAXP=15;
 const PREFIX='dhaasu-bowl-';
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 async function wake(){try{await navigator.wakeLock.request('screen')}catch(e){}}
@@ -2666,7 +2675,7 @@ function tvMain(){
     const list=G.players.map(p=>({p,s:total(p)})).sort((a,b)=>b.s-a.s);
     const top=list[0].s,win=list.filter(x=>x.s===top);
     $('owin').textContent=win.length>1?'Barabari!':win[0].p.name+' jeeta!';
-    $('olist').innerHTML=list.map(x=>`<li><span><span class="dot" style="background:${x.p.color}"></span>${esc(x.p.name)}</span><b>${x.s}</b></li>`).join('');
+    $('olist').classList.toggle('many',list.length>6);$('olist').innerHTML=list.map(x=>`<li><span><span class="dot" style="background:${x.p.color}"></span>${esc(x.p.name)}</span><b>${x.s}</b></li>`).join('');
     $('over').classList.remove('hide');broadcast();
   }
 
@@ -2674,13 +2683,20 @@ function tvMain(){
   let flashT;
   function flash(txt,col){const f=$('flash');f.textContent=txt;f.style.color=col;f.classList.remove('go');void f.offsetWidth;f.classList.add('go');clearTimeout(flashT);flashT=setTimeout(()=>f.classList.remove('go'),1600)}
   function renderBoard(){
+    const many=G.players.length>6,live=G.phase!=='lobby';
+    const rows=many?(live&&curP()?[G.cur]:[]):G.players.map((_,i)=>i);
     let h='<thead><tr><td></td>'+[1,2,3,4,5,6,7,8,9,10].map(n=>`<td>${n}</td>`).join('')+'<td>Kul</td></tr></thead><tbody>';
-    G.players.forEach((Pl,i)=>{
-      const fr=frames(Pl.rolls);let cells='';
+    rows.forEach(i=>{
+      const Pl=G.players[i],fr=frames(Pl.rolls);let cells='';
       for(let f=0;f<10;f++){const x=fr[f],m=x?x.marks:[],nb=f<9?2:3;let bx='';for(let k=0;k<nb;k++)bx+=`<i>${esc(m[k]||'')}</i>`;cells+=`<td><div class="mk">${bx}</div><b>${x&&x.total!=null?x.total:''}</b></td>`}
-      h+=`<tr class="${i===G.cur&&G.phase!=='lobby'?'on':''}"><th><span class="dot" style="background:${Pl.color}"></span>${esc(Pl.name)}${Pl.away?' <em>offline</em>':''}</th>${cells}<td class="tot">${total(Pl)}</td></tr>`;
+      h+=`<tr class="${i===G.cur&&live?'on':''}"><th><span class="dot" style="background:${Pl.color}"></span>${esc(Pl.name)}${Pl.away?' <em>offline</em>':''}</th>${cells}<td class="tot">${total(Pl)}</td></tr>`;
     });
     $('board').innerHTML=h+'</tbody>';
+    const st=$('stand');st.classList.toggle('hide',!many);
+    if(many){
+      const list=G.players.map((p,i)=>({p,i,s:total(p)})).sort((a,b)=>b.s-a.s);
+      st.innerHTML=list.map((x,r)=>`<li class="${x.i===G.cur&&live?'on':''}"><span class="rk">${r+1}</span><span class="dot" style="background:${x.p.color}"></span><span class="nm">${esc(x.p.name)}${x.p.away?' (off)':''}</span><b>${x.s}</b></li>`).join('');
+    }
   }
   function renderTurn(){
     const Pl=curP();if(!Pl)return;const ps=pos(Pl.rolls);
@@ -2722,7 +2738,7 @@ function tvMain(){
   }
   function showJoin(){
     const url=location.origin+location.pathname+'?join='+code;
-    try{const qr=qrcode(0,'M');qr.addData(url);qr.make();$('qr').innerHTML=qr.createSvgTag({cellSize:8,margin:2,scalable:true})}catch(e){$('qr').textContent=url}
+    try{const qr=qrcode(0,'M');qr.addData(url);qr.make();$('qr').innerHTML='<img alt="Join QR" src="'+qr.createDataURL(10,2)+'">'}catch(e){$('qr').textContent=url}
     $('code').textContent=code;$('jurl').textContent=url;
   }
   const send=(c,m)=>{try{if(c&&c.open)c.send(m)}catch(e){}};
@@ -2737,7 +2753,7 @@ function tvMain(){
       let Pl=pid&&G.players.find(p=>p.pid===pid);
       if(Pl){Pl.conn=conn;Pl.away=false;Pl.name=name}
       else{
-        if(G.phase!=='lobby'||G.players.length>=4){send(conn,{t:'full',msg:G.phase!=='lobby'?'Game chal raha hai. Agla game shuru hone pe join karna.':'4 players pehle se hain.'});return}
+        if(G.phase!=='lobby'||G.players.length>=MAXP){send(conn,{t:'full',msg:G.phase!=='lobby'?'Game chal raha hai. Agla game shuru hone pe join karna.':MAXP+' players pehle se hain.'});return}
         Pl={pid,name,color:COLORS[G.players.length],conn,rolls:[],lastX:0};G.players.push(Pl);
       }
       renderLobby();renderBoard();renderTurn();broadcast();return;
@@ -2754,7 +2770,7 @@ function tvMain(){
   addEventListener('keydown',e=>{
     sfx.unlock();const k=e.key;
     if(G.phase==='lobby'){
-      if((k==='r'||k==='R')&&G.players.length<4){G.players.push({name:'Remote '+(G.players.length+1),kb:true,color:COLORS[G.players.length],rolls:[],lastX:0});renderLobby()}
+      if((k==='r'||k==='R')&&G.players.length<MAXP){G.players.push({name:'Remote '+(G.players.length+1),kb:true,color:COLORS[G.players.length],rolls:[],lastX:0});renderLobby()}
       else if(k==='Enter')startGame();
       return;
     }
