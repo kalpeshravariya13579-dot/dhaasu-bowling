@@ -1,0 +1,63 @@
+{
+  "_kaise_use_kare": "Har category mein jitne chaho meme daalo. 'text' TV pe dikhega. 'audio' mein apni mp3 file ka naam likho (jaise memes/popat.mp3) aur wo mp3 isi memes folder mein upload karo. audio khali chhodo to game khud ki awaaz aur bolke sunayega. {name} = player ka naam, {n} = gire hue pins.",
+  "gutter": [
+    {
+      "text": "Gutter mein gayi! Popat ho gaya re baba!",
+      "audio": ""
+    }
+  ],
+  "zero": [
+    {
+      "text": "Zero! Itni mehnat, itna sannata?",
+      "audio": ""
+    }
+  ],
+  "low": [
+    {
+      "text": "{n} pins? Chalo, kuch toh kiya",
+      "audio": ""
+    }
+  ],
+  "mid": [
+    {
+      "text": "{n} pins, theek-thaak hai boss",
+      "audio": ""
+    }
+  ],
+  "nine": [
+    {
+      "text": "9 pins! Ek reh gaya, dil toot gaya",
+      "audio": ""
+    }
+  ],
+  "spare": [
+    {
+      "text": "Spare! Izzat bach gayi",
+      "audio": ""
+    }
+  ],
+  "strike": [
+    {
+      "text": "STRIKE! Kya baat hai, kya baat hai!",
+      "audio": ""
+    }
+  ],
+  "turkey": [
+    {
+      "text": "Teen strike lagatar! {name} toh pro nikla",
+      "audio": ""
+    }
+  ],
+  "slow": [
+    {
+      "text": "{name}, jaldi phek bhai, sab wait kar rahe hain!",
+      "audio": ""
+    }
+  ],
+  "win": [
+    {
+      "text": "{name} jeet gaya! Party kiski taraf se?",
+      "audio": ""
+    }
+  ]
+}
