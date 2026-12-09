@@ -78,7 +78,18 @@ button{font:inherit;cursor:pointer}
   .big{font-size:clamp(40px,6.6vw,128px);line-height:.92;margin:0;color:var(--gold);font-weight:800}
   .tag{font-size:clamp(18px,2vw,38px);margin:.35em 0 .8em;line-height:1.15}
   .steps{font-size:clamp(15px,1.35vw,26px);color:var(--dim);padding-left:1.2em;margin:0 0 1.1em;line-height:1.35}
-  .chips{display:flex;flex-wrap:wrap;gap:.6em;min-height:2.4em}
+  .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14em,1fr));gap:.45em .7em;font-size:clamp(12px,1.05vw,20px);min-height:2.6em}
+  .pcard{display:flex;align-items:center;gap:.5em;background:rgba(255,244,230,.07);border:1px solid rgba(255,244,230,.14);border-radius:.8em;padding:.35em .6em}
+  .pcard.ok{border-color:rgba(154,217,75,.7);background:rgba(154,217,75,.12)}
+  .pcard .pt{flex:1;display:flex;flex-direction:column;line-height:1.2;overflow:hidden}
+  .pcard .pn{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pcard .pst{font-size:.8em;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pcard.ok .pst{color:#b9f07a;font-weight:800}
+  .mbox{position:relative;width:2.3em;height:2.3em;flex:none;border-radius:.4em;background:rgba(0,0,0,.35);overflow:hidden}
+  .mbox::before,.mbox::after{content:"";position:absolute;background:rgba(255,244,230,.18)}
+  .mbox::before{left:50%;top:0;bottom:0;width:1px}.mbox::after{top:50%;left:0;right:0;height:1px}
+  .mbox i{position:absolute;width:.6em;height:.6em;border-radius:50%;left:calc(50% - .3em);top:calc(50% - .3em)}
+  .rdy{font-size:clamp(14px,1.2vw,22px);color:var(--gold);font-weight:700;margin:.6em 0 0}
   .chip{font-size:clamp(15px,1.4vw,26px);padding:.15em .85em;border-radius:99px;font-weight:800;color:#2b0a16}
   .wait{font-size:clamp(14px,1.2vw,22px);color:var(--dim);font-style:italic}
   .qrc{background:#fff4e6;color:#2b0a16;border-radius:26px;padding:2vw;text-align:center;box-shadow:0 2vh 6vh rgba(0,0,0,.5)}
@@ -89,7 +100,10 @@ button{font:inherit;cursor:pointer}
   #jurl{font-size:clamp(10px,.8vw,14px);word-break:break-all;color:#7a4352;line-height:1.3}
   .hint{font-size:clamp(12px,.95vw,17px);color:var(--dim);opacity:.85;margin-top:1.3em;line-height:1.4}
   .err{color:#ff8fa3;font-weight:700}
-  #over .box{text-align:center;max-width:900px}
+  #over .box,#pauseov .box{text-align:center;max-width:900px}
+  #qrmini{position:fixed;left:2vw;bottom:3vh;display:flex;gap:1.2vw;align-items:center;background:#fff4e6;color:#2b0a16;border-radius:20px;padding:1.2vw;box-shadow:0 2vh 5vh rgba(0,0,0,.5);max-width:34vw;font-size:clamp(13px,1.1vw,20px);line-height:1.3}
+  #qr2{width:clamp(120px,11vw,220px);flex:none}#qr2 img{width:100%;display:block;image-rendering:pixelated}
+  #code2{font-size:2em;font-weight:800;letter-spacing:.05em}#qrmini p{margin:.3em 0 0;color:#7a4352}
   #olist{list-style:none;padding:0;margin:1em auto;font-size:clamp(18px,2vw,40px);line-height:1.5;max-width:700px}
   #olist.many{columns:2;column-gap:3em;font-size:clamp(15px,1.5vw,30px);max-width:1100px}
 #olist li{break-inside:avoid;display:flex;justify-content:space-between;gap:1em;border-bottom:1px solid rgba(255,244,230,.15)}
@@ -103,11 +117,13 @@ button{font:inherit;cursor:pointer}
         <ol class="steps">
           <li>Har player apne phone se QR scan kare (max 15)</li>
           <li>Naam daal ke <b>Join</b> dabao, motion permission Allow karo</li>
-          <li>Pehla player phone pe <b>Start</b> dabaye</li>
+          <li>Phone pe <b>calibration</b> poora karo: left, right, upar, neeche aur ek practice swing</li>
+          <li>Sab ready hone ke baad pehla player phone pe <b>Start</b> dabaye</li>
         </ol>
-        <div class="chips" id="chips"><span class="wait">Players ka intezaar...</span></div>
+        <div class="pgrid" id="chips"><span class="wait">Players ka intezaar...</span></div>
+        <p class="rdy" id="rdy"></p>
         <p class="hint err hide" id="awake">TV sleep mein na jaye, isliye remote ka koi bhi arrow button ek baar dabao.</p>
-        <p class="hint" id="lhint">Laptop pe test: <b>R</b> = keyboard player, <b>Enter</b> = start.</p>
+        <p class="hint" id="lhint">Har player ka calibration poora hone ke baad hi game shuru hoga. Laptop pe test: <b>R</b> = keyboard player, <b>Enter</b> = start.</p>
       </div>
       <div class="qrc">
         <div id="qr">TV ko server se jod rahe hain...</div>
@@ -117,11 +133,13 @@ button{font:inherit;cursor:pointer}
       </div>
     </div>
   </div>
+  <div id="pauseov" class="ov hide"><div class="box"><h2 class="big">Game ruka hai</h2><p class="tag">Host apne phone ke left menu se <b>Resume</b> dabaye</p></div></div>
+  <div id="qrmini" class="hide"><div id="qr2"></div><div><b>Naye players scan karein</b><div id="code2"></div><p>Ye game khatam hote hi agle round mein judenge</p></div></div>
   <div id="over" class="ov hide">
     <div class="box">
       <h2 class="big" id="owin"></h2>
       <ol id="olist"></ol>
-      <p class="tag">Phone pe <b>Phir se khelo</b> dabao (ya Enter)</p>
+      <p class="tag">Phone pe <b>Phir se khelo</b> dabao (ya Enter). Naye players bhi ab jud sakte hain.</p>
     </div>
   </div>
 </div>
@@ -133,35 +151,51 @@ button{font:inherit;cursor:pointer}
 #ph p{margin:.4em 0}
 .lbl{display:block;font-size:15px;color:var(--dim);margin:18px 0 6px}
 .in{width:100%;font:inherit;font-size:18px;padding:12px 16px;border-radius:14px;border:2px solid rgba(255,244,230,.25);background:rgba(0,0,0,.25);color:var(--ink);user-select:text;-webkit-user-select:text}
-.in:focus-visible,.btn:focus-visible,.sq:focus-visible,.seg button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.in:focus-visible,.btn:focus-visible,.lnk:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .btn{display:block;width:100%;min-height:56px;border:0;border-radius:16px;background:var(--gold);color:#2b0a16;font-size:20px;font-weight:800;margin-top:14px}
 .small{font-size:14px;color:var(--dim);line-height:1.4}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:15px;color:var(--dim)}
 #pchip{padding:2px 14px;border-radius:99px;color:#2b0a16;font-weight:800;font-size:17px;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #pstatus{font-size:28px;font-weight:800;line-height:1.1;margin:14px 0 2px}
 #psub{font-size:16px;color:var(--dim)}
-.seg{display:grid;grid-template-columns:1fr 1fr;background:rgba(0,0,0,.3);border-radius:14px;padding:4px;margin:14px 0 10px}
-.seg button{border:0;background:none;color:var(--dim);min-height:44px;border-radius:10px;font-weight:800;font-size:17px}
-.seg button.on{background:var(--ink);color:#2b0a16}
 #controls{transition:opacity .2s}
 #controls.off{opacity:.32;pointer-events:none}
 .aimtrack{position:relative;height:14px;border-radius:99px;background:linear-gradient(90deg,rgba(0,0,0,.35),rgba(255,244,230,.18) 50%,rgba(0,0,0,.35));margin:10px 14px 6px}
 #aimdot{position:absolute;top:-7px;width:28px;height:28px;border-radius:50%;background:var(--pc);border:3px solid var(--ink);left:calc(50% - 14px)}
-.row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0}
-.row span{font-size:15px;color:var(--dim);text-align:center}
-.sq{width:68px;height:54px;border-radius:14px;border:0;background:rgba(255,244,230,.14);color:var(--ink);display:grid;place-items:center}
-.sq:active{background:rgba(255,244,230,.3)}
-#tb{width:min(70vw,290px);aspect-ratio:1;border-radius:50%;border:0;margin:12px auto 8px;display:grid;place-items:center;font-size:19px;font-weight:800;line-height:1.15;color:#2b0a16;background:radial-gradient(circle at 34% 28%,#fff 0 7%,var(--pc) 34%,#5a1733 100%);box-shadow:0 14px 34px rgba(0,0,0,.5),inset 0 -10px 24px rgba(0,0,0,.25);touch-action:none;transition:transform .12s}
-#tb.hold{transform:scale(.92);box-shadow:0 0 0 10px rgba(255,244,230,.25),0 14px 34px rgba(0,0,0,.5)}
-#pad{height:44vh;min-height:240px;border-radius:22px;border:2px dashed rgba(255,244,230,.4);display:grid;place-items:center;text-align:center;padding:22px;touch-action:none;color:var(--dim);font-size:18px;line-height:1.35;background:rgba(0,0,0,.18)}
+.tbtn{display:grid;width:min(70vw,290px);aspect-ratio:1;border-radius:50%;border:0;margin:12px auto 8px;place-items:center;font-size:19px;font-weight:800;line-height:1.15;color:#2b0a16;background:radial-gradient(circle at 34% 28%,#fff 0 7%,var(--pc) 34%,#5a1733 100%);box-shadow:0 14px 34px rgba(0,0,0,.5),inset 0 -10px 24px rgba(0,0,0,.25);touch-action:none;transition:transform .12s}
+.tbtn.hide{display:none}
+.tbtn.hold{transform:scale(.92);box-shadow:0 0 0 10px rgba(255,244,230,.25),0 14px 34px rgba(0,0,0,.5)}
 #ph .c{text-align:center}
-.steps2{background:rgba(0,0,0,.22);border-radius:16px;padding:10px 14px;margin:4px 0 6px}
-.steps2 p{margin:6px 0!important;font-size:16px;line-height:1.35;color:var(--dim)}
-.steps2 b{color:var(--gold)}
+
 .bigc{min-height:120px;font-size:24px;border-radius:24px;background:radial-gradient(circle at 30% 25%,#fff 0 6%,var(--pc) 40%,#5a1733 140%)}
 .lnk{border:0;background:none;color:var(--gold);text-decoration:underline;font-size:14px;padding:6px 2px;min-height:32px}
 #swmeter{height:10px;border-radius:99px;background:rgba(0,0,0,.3);margin:12px 14px 0;overflow:hidden;position:relative}
 #swmeter i{position:absolute;top:0;bottom:0;left:50%;width:0;background:var(--pc);border-radius:99px}
+.wtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:17px}
+.wdots{display:flex;gap:6px;margin:8px 0 4px}
+.wdots i{flex:1;height:6px;border-radius:99px;background:rgba(255,244,230,.18)}
+.wdots i.on{background:var(--gold)}.wdots i.done{background:#9ad94b}
+.wtext{font-size:19px;line-height:1.35;font-weight:700;min-height:3.9em;margin:8px 0 10px!important}
+.cbox{position:relative;width:min(80vw,300px);aspect-ratio:1;margin:0 auto;border-radius:24px;background:rgba(0,0,0,.32);border:1px solid rgba(255,244,230,.16);overflow:hidden}
+.cbox::before,.cbox::after{content:"";position:absolute;background:rgba(255,244,230,.14)}
+.cbox::before{left:50%;top:0;bottom:0;width:2px;margin-left:-1px}.cbox::after{top:50%;left:0;right:0;height:2px;margin-top:-1px}
+.cl{position:absolute;font-size:13px;color:rgba(255,244,230,.45);font-weight:700}
+.cl.l{left:8px;top:calc(50% + 6px)}.cl.r{right:8px;top:calc(50% + 6px)}.cl.u{top:6px;left:calc(50% + 8px)}.cl.d{bottom:6px;left:calc(50% + 8px)}
+#ctarget{position:absolute;width:26%;aspect-ratio:1;border-radius:50%;border:4px dashed var(--gold);transform:translate(-50%,-50%);transition:left .3s,top .3s}
+#ctarget.hit{border-style:solid;border-color:#9ad94b;background:rgba(154,217,75,.25)}
+#cdot{position:absolute;width:30px;height:30px;border-radius:50%;background:var(--pc);border:3px solid var(--ink);transform:translate(-50%,-50%);left:50%;top:50%;box-shadow:0 4px 12px rgba(0,0,0,.5)}
+.wnote{min-height:1.4em;font-size:17px;font-weight:800;color:#b9f07a;text-align:center}
+.okbig{font-size:30px;font-weight:800;color:#b9f07a;text-align:center;margin:26px 0 4px!important}
+.pst2{font-size:16px;font-weight:700;color:var(--ink)}
+.warn{color:#ffd27a;font-weight:700}
+#hrail{position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:20;display:flex;flex-direction:column;gap:4px;padding:8px 6px;padding-left:max(6px,env(safe-area-inset-left));background:rgba(20,4,12,.92);border:1px solid rgba(255,182,39,.35);border-left:0;border-radius:0 18px 18px 0;box-shadow:4px 0 18px rgba(0,0,0,.4)}
+#hrail button{width:54px;min-height:56px;border:0;border-radius:12px;background:transparent;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 0}
+#hrail button span{font-size:12px;font-weight:700;line-height:1}
+#hrail button:active,#hrail button.on{background:rgba(255,182,39,.22);color:var(--gold)}
+#hrail button.warn2{background:#ff5d6c;color:#2b0a16}
+#hrail button:disabled{opacity:.3}
+#hrail button:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+body.hostpad #ph{padding-left:76px}
 #pfb{min-height:1.4em;font-size:17px;font-weight:700;color:var(--gold);text-align:center;margin-top:6px}
 #lost{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));background:#ff8fa3;color:#2b0a16;border-radius:16px;padding:12px 14px;font-weight:700}
 #lost .btn{background:#2b0a16;color:var(--ink);margin-top:8px;min-height:48px}
@@ -173,7 +207,8 @@ button{font:inherit;cursor:pointer}
     <label class="lbl" for="pname">Tumhara naam</label>
     <input id="pname" class="in" maxlength="14" autocomplete="nickname" placeholder="jaise Kalu">
     <button id="pjoinbtn" class="btn">Join karo</button>
-    <p id="pstat" class="small" role="status"></p>
+    <p id="pstat" class="small pst2" role="status"></p>
+    <p id="pnet" class="small warn"></p>
     <p class="small">Phone motion sensor ki permission maangega. iPhone pe <b>Allow</b> dabana.</p>
   </section>
 
@@ -183,39 +218,40 @@ button{font:inherit;cursor:pointer}
     <div id="psub"></div>
     <button id="pstart" class="btn hide">Game shuru karo</button>
     <button id="pagain" class="btn hide">Phir se khelo</button>
-    <div class="seg" role="tablist">
-      <button id="mswing" class="on">Swing (motion)</button>
-      <button id="mswipe">Swipe</button>
+    <div id="wiz" class="hide">
+      <div class="wtop"><b id="wstep">Calibration</b><button id="wrestart" class="lnk">Dobara shuru</button></div>
+      <div class="wdots" id="wdots"></div>
+      <p id="wtext" class="wtext"></p>
+      <div class="cbox" id="cbox"><span class="cl l">Left</span><span class="cl r">Right</span><span class="cl u">Upar</span><span class="cl d">Neeche</span><div id="ctarget"></div><div id="cdot"></div></div>
+      <button id="wbtn" class="btn bigc hide">Center set karo</button>
+      <button id="ptb" class="tbtn hide">Dabake rakho<br>Swing karo<br>Chhodo</button>
+      <p id="wnote" class="wnote" role="status"></p>
     </div>
-    <div id="controls" class="off">
-      <div id="swing">
-        <div id="calbox">
-          <div class="steps2">
-            <p><b>1.</b> Phone ko ball ki tarah pakdo, screen upar, angootha screen pe</p>
-            <p><b>2.</b> Phone ka upar wala hissa TV ki taraf point karo</p>
-            <p><b>3.</b> Phone seedha rakh ke neeche wala button dabao</p>
-          </div>
-          <button id="calbtn" class="btn bigc">Ball uthao (calibrate)</button>
-        </div>
-        <div id="holdbox" class="hide">
-          <p class="small c">Ball haath mein hai. Phone jaise hilaoge, TV pe ball waise hi hilegi</p>
-          <div class="aimtrack"><div id="aimdot"></div></div>
-          <div id="swmeter"><i></i></div>
-          <button id="tb">Dabake rakho<br>Swing karo<br>Chhodo</button>
-          <p class="small c">Sirf button chhodna hai, phone nahi! <button id="recal" class="lnk">Dobara calibrate</button></p>
-        </div>
+    <div id="wready" class="hide">
+      <p class="okbig">Calibration poora ✓</p>
+      <p class="small c">Tum ready ho. Sab players ka calibration hote hi game shuru hoga.</p>
+      <p class="c"><button id="wredo" class="lnk">Calibration dobara karo</button></p>
+    </div>
+    <div id="controls" class="off hide">
+      <div id="calbox">
+        <p class="small c">Calibration nahi mila. Phone ko TV ki taraf seedha point karo, phir dabao</p>
+        <button id="calbtn" class="btn bigc">Center set karo</button>
       </div>
-      <div id="swipe" class="hide">
-        <div class="row">
-          <button class="sq" id="mleft" aria-label="Left khisko"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-          <span>Khade hone ki jagah</span>
-          <button class="sq" id="mright" aria-label="Right khisko"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        </div>
-        <div id="pad">Neeche se upar swipe karo<br>Tez swipe = zyada power<br>Curve banaoge to ball ghoomegi</div>
+      <div id="holdbox" class="hide">
+        <p class="small c">Ball haath mein hai. Phone jaise hilaoge, TV pe ball waise hi hilegi</p>
+        <div class="aimtrack"><div id="aimdot"></div></div>
+        <div id="swmeter"><i></i></div>
+        <button id="tb" class="tbtn">Dabake rakho<br>Swing karo<br>Chhodo</button>
+        <p class="small c">Sirf button chhodna hai, phone nahi! <button id="recal" class="lnk">Center theek nahi? Reset</button></p>
       </div>
     </div>
     <div id="pfb" role="status"></div>
   </section>
+  <nav id="hrail" class="hide" aria-label="Host menu">
+    <button id="hPause"><svg class="ip" viewBox="0 0 24 24" width="24" height="24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg><svg class="ir hide" viewBox="0 0 24 24" width="24" height="24"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg><span>Pause</span></button>
+    <button id="hQR"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg><span>QR</span></button>
+    <button id="hMenu"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg><span>Menu</span></button>
+  </nav>
   <div id="lost" class="hide">TV se connection toot gaya.<button id="relink" class="btn">Dobara jodo</button></div>
 </div>
 
@@ -2540,6 +2576,9 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const COLORS=['#ffb627','#2ec4b6','#ff5d8f','#9ad94b','#5ab0ff','#c792ea','#ff8a3d','#f9f871','#ff6b6b','#7ee8fa','#ffffff','#d4a373','#4ee08f','#ff9de2','#b8b8ff'];
 const MAXP=15;
 const PREFIX='dhaasu-bowl-';
+/* Agar kabhi apna TURN server (jaise Metered ka free account) lena ho, uski entry yahan EXTRA_ICE mein daalni hai */
+const EXTRA_ICE=[];
+const PEER_OPTS={debug:0,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},{urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}].concat(EXTRA_ICE),sdpSemantics:'unified-plan'}};
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let wl=null;
 async function wake(){
@@ -2605,7 +2644,7 @@ function tvMain(){
   addEventListener('resize',fit);fit();
   const P=(x,y,z)=>{const d=Math.max(.3,y-camY),s=F/d;return[W/2+(x-camX)*s,HZ+(CH-z)*s,s]};
 
-  const G={phase:'lobby',players:[],cur:0,pins:[],ball:null,aim:{x:0,ang:0},hand:{on:false},t:0,before:10,afterT:0,settle:0};
+  const G={phase:'lobby',paused:false,qr:false,players:[],wait:[],cur:0,pins:[],ball:null,aim:{x:0,ang:0},hand:{on:false},t:0,before:10,afterT:0,settle:0};
   const D2R=Math.PI/180;
   const curP=()=>G.players[G.cur];
   const host=()=>G.players.find(p=>p.conn&&!p.kb);
@@ -2750,9 +2789,21 @@ function tvMain(){
     let s='';SPOTS.forEach(([x,y],i)=>{const p=G.pins.find(q=>q.i===i);const up=p&&!p.down&&!p.gone;s+=`<circle cx="${50+x/.3048*22}" cy="${80-(y-HEAD)/.264*22}" r="8" fill="${up?'#fff4e6':'none'}" stroke="${up?'#fff4e6':'rgba(255,244,230,.3)'}" stroke-width="2.5"/>`});
     $('mini').innerHTML=s;
   }
+  const CSTEPS=['Center set','Left','Right','Upar','Neeche','Center','Practice swing'];
+  const allReady=()=>{const a=G.players.filter(p=>!p.away);return a.length>0&&a.every(p=>p.ready)};
+  const pStatus=p=>p.ready?'✓ Ready':p.cstep>=0?(p.cstep+1)+'/'+CSTEPS.length+' · '+CSTEPS[p.cstep]:'Calibration shuru karega';
   function renderLobby(){
-    $('chips').innerHTML=G.players.length?G.players.map(p=>`<span class="chip" style="background:${p.color}">${esc(p.name)}${p.away?' (offline)':''}</span>`).join(''):'<span class="wait">Players ka intezaar...</span>';
+    $('chips').innerHTML=G.players.length?G.players.map((p,i)=>`<div class="pcard${p.ready?' ok':''}" id="pc${i}"><span class="dot" style="background:${p.color}"></span><span class="pt"><span class="pn">${esc(p.name)}</span><span class="pst">${esc(pStatus(p))}</span></span><span class="mbox"><i style="background:${p.color}"></i></span></div>`).join(''):'<span class="wait">Players ka intezaar...</span>';
+    const n=G.players.filter(p=>p.ready).length;
+    $('rdy').textContent=!G.players.length?'':allReady()?'Sab ready! Pehla player phone pe Start dabaye.':n+'/'+G.players.length+' ready. Baaki players calibration kar rahe hain...';
   }
+  function updCard(p){
+    const el=$('pc'+G.players.indexOf(p));if(!el)return;
+    el.querySelector('.pst').textContent=pStatus(p);
+    const d=el.querySelector('.mbox i');d.style.left=`calc(${50+clamp(p.px/.42,-1.1,1.1)*40}% - .3em)`;d.style.top=`calc(${50-clamp(p.pv,-1.1,1.1)*40}% - .3em)`;
+  }
+  const freeColor=()=>COLORS.find(c=>!G.players.some(p=>p.color===c)&&!G.wait.some(p=>p.color===c))||COLORS[(G.players.length+G.wait.length)%COLORS.length];
+  const findP=c=>G.players.find(p=>p.conn===c)||G.wait.find(p=>p.conn===c);
 
   /* ---- network ---- */
   let peer,code;
@@ -2761,41 +2812,57 @@ function tvMain(){
   function openPeer(){
     if(typeof Peer==='undefined'){netErr('library');return}
     code=newCode();
-    try{peer=new Peer(PREFIX+code,{debug:0})}catch(e){netErr('webrtc');return}
+    try{peer=new Peer(PREFIX+code,PEER_OPTS)}catch(e){netErr('webrtc');return}
     peer.on('open',showJoin);
     peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();openPeer()}else if(['network','server-error','socket-error','socket-closed','browser-incompatible'].includes(e.type)&&!peer.open)netErr(e.type)});
     peer.on('disconnected',()=>{setTimeout(()=>{try{peer.reconnect()}catch(e){}},1500)});
     peer.on('connection',conn=>{
       conn.on('data',m=>onMsg(conn,m));
-      conn.on('close',()=>{const Pl=G.players.find(p=>p.conn===conn);if(Pl){Pl.conn=null;Pl.away=true;renderLobby();renderBoard();renderTurn()}});
+      conn.on('close',()=>{const wi=G.wait.findIndex(p=>p.conn===conn);if(wi>=0){G.wait.splice(wi,1);return}const Pl=G.players.find(p=>p.conn===conn);if(!Pl)return;if(G.phase==='lobby'){G.players.splice(G.players.indexOf(Pl),1);renderLobby();broadcast();return}Pl.conn=null;Pl.away=true;renderLobby();renderBoard();renderTurn()});
     });
   }
   function showJoin(){
     const url=location.origin+location.pathname+'?join='+code;
     try{const qr=qrcode(0,'M');qr.addData(url);qr.make();$('qr').innerHTML='<img alt="Join QR" src="'+qr.createDataURL(10,2)+'">'}catch(e){$('qr').textContent=url}
-    $('code').textContent=code;$('jurl').textContent=url;
+    $('code').textContent=code;$('jurl').textContent=url;$('code2').textContent=code;
+    const im=$('qr').querySelector('img');$('qr2').innerHTML=im?'<img alt="Join QR" src="'+im.src+'">':'';
   }
   const send=(c,m)=>{try{if(c&&c.open)c.send(m)}catch(e){}};
   function broadcast(){
     G.players.forEach((Pl,i)=>{if(!Pl.conn)return;const ps=pos(Pl.rolls),live=G.phase==='aim'||G.phase==='roll'||G.phase==='after';
-      send(Pl.conn,{t:'state',phase:G.phase,name:Pl.name,color:Pl.color,host:Pl===host(),turn:live&&i===G.cur,aiming:G.phase==='aim'&&i===G.cur,cur:curP()?curP().name:'',frame:Math.min(10,ps.frame+1),ball:ps.ball+1,score:total(Pl),players:G.players.length})});
+      send(Pl.conn,{t:'state',phase:G.phase,name:Pl.name,color:Pl.color,host:Pl===host(),turn:live&&i===G.cur,aiming:G.phase==='aim'&&i===G.cur,cur:curP()?curP().name:'',frame:Math.min(10,ps.frame+1),ball:ps.ball+1,score:total(Pl),players:G.players.length,paused:G.paused,qr:G.qr,ready:!!Pl.ready,allReady:allReady(),readyCount:G.players.filter(p=>p.ready).length})});
+    G.wait.forEach(Pl=>send(Pl.conn,{t:'state',phase:'wait',name:Pl.name,color:Pl.color,ready:!!Pl.ready,over:G.phase==='over',players:G.players.length}));
+  }
+  function setPause(v){G.paused=v;$('pauseov').classList.toggle('hide',!v);if(v)sfx.level(0);broadcast()}
+  function setQR(v){G.qr=v;$('qrmini').classList.toggle('hide',!v);broadcast()}
+  function backToLobby(){
+    G.paused=false;G.qr=false;$('pauseov').classList.add('hide');$('qrmini').classList.add('hide');
+    G.players.forEach(p=>{p.rolls=[]});
+    for(const w of G.wait)if(G.players.length<MAXP)G.players.push(w);
+    G.wait=[];G.phase='lobby';G.cur=0;G.ball=null;rack();
+    $('over').classList.add('hide');$('hud').classList.add('hide');$('lobby').classList.remove('hide');$('meter').classList.add('hide');
+    renderLobby();broadcast();wake();
   }
   function onMsg(conn,m){
     if(!m||typeof m!=='object')return;
     if(m.t==='hi'){
       const name=String(m.name||'Player').slice(0,14),pid=String(m.pid||'').slice(0,20);
-      let Pl=pid&&G.players.find(p=>p.pid===pid);
-      if(Pl){Pl.conn=conn;Pl.away=false;Pl.name=name}
+      let Pl=pid&&(G.players.find(p=>p.pid===pid)||G.wait.find(p=>p.pid===pid));
+      if(Pl){Pl.conn=conn;Pl.away=false;Pl.name=name;if(m.ready)Pl.ready=true}
       else{
-        if(G.phase!=='lobby'||G.players.length>=MAXP){send(conn,{t:'full',msg:G.phase!=='lobby'?'Game chal raha hai. Agla game shuru hone pe join karna.':MAXP+' players pehle se hain.'});return}
-        Pl={pid,name,color:COLORS[G.players.length],conn,rolls:[],lastX:0};G.players.push(Pl);
+        if(G.players.length+G.wait.length>=MAXP){send(conn,{t:'full',msg:MAXP+' players pehle se hain.'});return}
+        Pl={pid,name,color:freeColor(),conn,rolls:[],lastX:0,ready:!!m.ready,cstep:-1,px:0,pv:0};
+        (G.phase==='lobby'?G.players:G.wait).push(Pl);
       }
       renderLobby();renderBoard();renderTurn();broadcast();wake();return;
     }
-    const Pl=G.players.find(p=>p.conn===conn);if(!Pl)return;
-    const mine=G.phase==='aim'&&curP()===Pl;
-    if(m.t==='start'&&G.phase==='lobby'&&Pl===host())startGame();
-    else if(m.t==='again'&&G.phase==='over')startGame();
+    const Pl=findP(conn);if(!Pl)return;
+    const mine=G.phase==='aim'&&!G.paused&&curP()===Pl,live=G.phase==='aim'||G.phase==='roll'||G.phase==='after';
+    if(m.t==='menu'&&Pl===host()){if(m.a==='pause'&&live)setPause(true);else if(m.a==='resume')setPause(false);else if(m.a==='qr'&&G.phase!=='lobby')setQR(!G.qr);else if(m.a==='lobby'&&G.phase!=='lobby')backToLobby();return}
+    if(m.t==='cal'){Pl.cstep=clamp(m.step|0,0,CSTEPS.length-1);Pl.px=clamp(+m.x||0,-.6,.6);Pl.pv=clamp(+m.v||0,-1,1);if(G.phase==='lobby')updCard(Pl)}
+    else if(m.t==='ready'||m.t==='unready'){Pl.ready=m.t==='ready';if(Pl.ready)Pl.cstep=CSTEPS.length-1;if(G.phase==='lobby')renderLobby();broadcast()}
+    else if(m.t==='start'&&G.phase==='lobby'&&Pl===host()&&allReady())startGame();
+    else if(m.t==='again'&&G.phase==='over'&&G.players.includes(Pl))backToLobby();
     else if(m.t==='aim'&&mine)G.aim.ang=clamp(+m.ang||0,-2.6,2.6);
     else if(m.t==='hand'&&mine){const h=G.hand,first=!h.on;h.on=true;h.tx=clamp(+m.x||0,-.5,.5);h.hold=!!m.h;h.tf=clamp(+m.f,-1,1)||0;h.tv=clamp(+m.v,-1,1)||0;G.aim.ang=0;if(first)renderTurn()}
     else if(m.t==='move'&&mine){G.aim.x=clamp(G.aim.x+(m.dx>0?.05:-.05),-.42,.42);Pl.lastX=G.aim.x}
@@ -2805,11 +2872,13 @@ function tvMain(){
   addEventListener('keydown',e=>{
     sfx.unlock();const k=e.key;
     if(G.phase==='lobby'){
-      if((k==='r'||k==='R')&&G.players.length<MAXP){G.players.push({name:'Remote '+(G.players.length+1),kb:true,color:COLORS[G.players.length],rolls:[],lastX:0});renderLobby()}
-      else if(k==='Enter')startGame();
+      if((k==='r'||k==='R')&&G.players.length<MAXP){G.players.push({name:'Remote '+(G.players.length+1),kb:true,ready:true,cstep:6,px:0,pv:0,color:freeColor(),rolls:[],lastX:0});renderLobby();broadcast()}
+      else if(k==='Enter'&&allReady())startGame();
       return;
     }
-    if(G.phase==='over'){if(k==='Enter')startGame();return}
+    if((k==='p'||k==='P')&&(G.phase==='aim'||G.phase==='roll'||G.phase==='after')){setPause(!G.paused);return}
+    if(G.phase==='over'){if(k==='Enter')backToLobby();return}
+    if(G.paused)return;
     if(G.phase!=='aim')return;
     const Pl=curP();
     if(k==='ArrowLeft')G.aim.x=clamp(G.aim.x-.05,-.42,.42);
@@ -2920,7 +2989,8 @@ function tvMain(){
   let last=performance.now(),miniT=0;
   function loop(now){
     const dt=Math.min(.05,(now-last)/1000);last=now;G.t+=dt;
-    if(G.phase==='roll'){
+    if(G.paused){}
+    else if(G.phase==='roll'){
       for(let i=0;i<8;i++)step(dt/8);
       const b=G.ball;sfx.level(b.gone?0:Math.min(.55,Math.hypot(b.vx,b.vy)/16));
       const moving=G.pins.some(p=>!p.gone&&p.down&&Math.hypot(p.vx,p.vy)>.05);
@@ -2952,95 +3022,212 @@ function phoneMain(code){
   $('ph').classList.remove('hide');$('pcode').textContent=code;
   $('pname').value=store.get('db_name')||'';
   let pid=store.get('db_pid');if(!pid){pid=Math.random().toString(36).slice(2,10);store.set('db_pid',pid)}
-  let peer=null,conn=null,S={},name='',mode=store.get('db_mode')==='swipe'?'swipe':'swing';
+  let peer=null,conn=null,S={},name='',done=false;
   const D2R=Math.PI/180,R2D=180/Math.PI;
   const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const norm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/l,a[1]/l,a[2]/l]};
   const qmul=(a,b)=>[a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]];
   const qrot=(q,v)=>{const p=qmul(qmul(q,[0,v[0],v[1],v[2]]),[q[0],-q[1],-q[2],-q[3]]);return[p[1],p[2],p[3]]};
-  let up=null,upAcc=null,gotOri=false,gotMot=false,lastT=0;
+  let ori=null,relA=0,absA=null,hOff=0,hOffInit=false,M=null,gotMot=false,lastT=0,noSensor=false;
+  const wrap=d=>((d+540)%360)-180;
   let cal=null,sw=0,swMin=0,swMax=0,samples=[],holding=false,holdT=0,x0=0,swF=null,swR=null,pose={x:0,f:1,v:0};
   const note=t=>{$('pfb').textContent=t};
-
-  function setMode(m){mode=m;store.set('db_mode',m);$('mswing').classList.toggle('on',m==='swing');$('mswipe').classList.toggle('on',m==='swipe');$('swing').classList.toggle('hide',m!=='swing');$('swipe').classList.toggle('hide',m!=='swipe')}
-  setMode(mode);
-  $('mswing').onclick=()=>{setMode('swing');if(!gotMot)note('Motion sensor abhi tak nahi mila. Swipe mode use karo.')};
-  $('mswipe').onclick=()=>setMode('swipe');
+  const tx=m=>{try{if(conn&&conn.open)conn.send(m)}catch(e){}};
+  const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
   function showCal(on){$('calbox').classList.toggle('hide',!on);$('holdbox').classList.toggle('hide',on)}
   showCal(true);
 
-  /* gravity ("up") in phone's own axes, from tilt sensor */
-  function onOri(e){if(e.beta==null)return;gotOri=true;const b=e.beta*D2R,g=(e.gamma||0)*D2R;up=[-Math.cos(b)*Math.sin(g),Math.sin(b),Math.cos(b)*Math.cos(g)]}
-  /* gyro: integrate rotation relative to the calibrated pose */
+  /* ---------- sensors ----------
+     Pose comes from the phone's own sensor fusion (gyro+accel), so the calibration made before
+     the game stays valid for the whole round. Where the phone also reports compass-based
+     orientation, heading is pulled towards it very slowly, which removes long-term drift. */
+  function mat(){
+    const a=(relA+hOff)*D2R,b=ori.b*D2R,g=ori.g*D2R,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cg=Math.cos(g),sg=Math.sin(g);
+    return{X:[ca*cg-sa*sb*sg,sa*cg+ca*sb*sg,-cb*sg],Y:[-sa*cb,ca*cb,sb],Z:[ca*sg+sa*sb*cg,sa*sg-ca*sb*cg,cb*cg]};
+  }
+  function updPose(){
+    if(!ori)return;M=mat();if(!cal)return;
+    const yw=M.Y;let x=pose.x,F=cal.f;
+    if(holding&&swF){F=swF;x=clamp(x0+.7*dot(yw,swR),-.5,.5)}
+    else{const hl=dot(yw,cal.r),hf=dot(yw,cal.f),hn=Math.hypot(hl,hf);if(hn>.3)x=clamp(.75*hl/hn,-.42,.42)}
+    pose={x,f:dot(yw,F),v:yw[2]};
+  }
+  function onOri(e){
+    if(e.beta==null)return;
+    if(e.absolute===true&&e.type==='deviceorientation'&&absA!=null)return;
+    relA=e.alpha||0;ori={b:e.beta,g:e.gamma||0};
+    if(absA!=null){if(!hOffInit){hOff=wrap(absA-relA);hOffInit=true;tryRestore()}else hOff+=wrap(absA-relA-hOff)*.004}
+    updPose();
+  }
+  function onAbs(e){if(e.alpha==null)return;absA=e.alpha}
   function onMot(e){
     const now=performance.now(),dt=lastT?Math.min(.05,(now-lastT)/1000):0;lastT=now;
     const r=e.rotationRate;
-    if(!up){const g=e.accelerationIncludingGravity;if(g&&g.x!=null)upAcc=norm([g.x,g.y||0,g.z||0])}
     if(!r||(r.alpha==null&&r.beta==null&&r.gamma==null))return;
-    gotMot=true;if(!cal)return;
-    const w=[(r.beta||0)*D2R,(r.gamma||0)*D2R,(r.alpha||0)*D2R],wc=qrot(cal.q,w),wl=Math.hypot(w[0],w[1],w[2]);
-    if(wl*dt>1e-6){const h=wl*dt/2,k=Math.sin(h)/wl;const q=qmul(cal.q,[Math.cos(h),w[0]*k,w[1]*k,w[2]*k]),n=Math.hypot(q[0],q[1],q[2],q[3]);cal.q=q.map(v=>v/n)}
-    /* arm direction = phone's top edge (fingers) in the calibrated world */
-    const yw=qrot(cal.q,[0,1,0]);let x=pose.x,F=cal.f,Rt=cal.r;
-    if(holding&&swF){F=swF;Rt=swR;x=clamp(x0+.7*dot(yw,swR),-.5,.5)}
-    else{const hl=dot(yw,cal.r),hf=dot(yw,cal.f),hn=Math.hypot(hl,hf);if(hn>.3)x=clamp(.75*hl/hn,-.42,.42)}
-    pose={x,f:dot(yw,F),v:dot(yw,cal.u)};
-    const sr=dot(wc,Rt)*R2D,rr=dot(wc,yw)*R2D;
+    gotMot=true;if(!cal||!M)return;
+    const wx=(r.beta||0),wy=(r.gamma||0),wz=(r.alpha||0);
+    const ww=[M.X[0]*wx+M.Y[0]*wy+M.Z[0]*wz,M.X[1]*wx+M.Y[1]*wy+M.Z[1]*wz,M.X[2]*wx+M.Y[2]*wy+M.Z[2]*wz];
+    const Rt=holding&&swR?swR:cal.r,yw=M.Y;
+    const sr=dot(ww,Rt),rr=dot(ww,yw);
     if(holding){sw=clamp(sw+sr*dt,-200,200);swMin=Math.min(swMin,sw);swMax=Math.max(swMax,sw)}
     const a=e.acceleration;
-    samples.push({t:now,sr,rr,lat:dot(yw,Rt),fwd:pose.f,mag:Math.hypot(r.alpha||0,r.beta||0,r.gamma||0),ac:a&&a.x!=null?Math.hypot(a.x,a.y||0,a.z||0):0});
+    samples.push({t:now,sr,rr,lat:dot(yw,Rt),fwd:pose.f,mag:Math.hypot(wx,wy,wz),ac:a&&a.x!=null?Math.hypot(a.x,a.y||0,a.z||0):0});
     if(samples.length>400)samples.shift();
   }
-  function calibrate(){
-    if(!gotMot){note('Motion sensor nahi mila. Swipe mode use karo.');setMode('swipe');return}
-    const u=norm(up||upAcc||[0,0,1]);
-    const proj=v=>{const k=dot(v,u);return[v[0]-k*u[0],v[1]-k*u[1],v[2]-k*u[2]]};
-    let f=proj([0,1,0]);if(Math.hypot(f[0],f[1],f[2])<.45)f=proj([0,0,-1]);
-    f=norm(f);
-    cal={q:[1,0,0,0],u,f,r:cross(f,u)};pose={x:0,f:1,v:0};sw=0;samples=[];
-    showCal(false);note('Calibrate ho gaya. Ab phone ghuma ke ball ki jagah chuno.');
-    try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
+  function sensorFail(){
+    noSensor=true;
+    const t='Is phone mein motion sensor nahi mila (ya permission nahi di). Page refresh karke dobara Join dabao aur Allow karo, ya dusra phone use karo.';
+    $('wnote').textContent=t;$('wnote').style.color='#ff8fa3';note(t);
   }
-  $('calbtn').onclick=calibrate;
-  $('recal').onclick=()=>{cal=null;showCal(true);note('')};
-  setInterval(()=>{
-    $('aimdot').style.left=`calc(${50+clamp(pose.x/.42,-1,1)*50}% - 14px)`;
-    const m=$('swmeter').firstElementChild,v=clamp(sw/120,-1,1);m.style.left=(v<0?50+v*50:50)+'%';m.style.width=Math.abs(v)*50+'%';
-    if(S.aiming&&mode==='swing'&&cal)tx({t:'hand',x:+pose.x.toFixed(3),f:+pose.f.toFixed(3),v:+pose.v.toFixed(3),h:holding?1:0});
-  },33);
-
+  function setCal(f){f=norm([f[0],f[1],0]);cal={f,u:[0,0,1],r:cross(f,[0,0,1])};pose={x:0,f:1,v:0};sw=0;samples=[];updPose()}
+  function calibrate(){
+    if(!ori||!gotMot){sensorFail();return false}
+    const m=mat();let f=[m.Y[0],m.Y[1],0];if(Math.hypot(f[0],f[1])<.45)f=[-m.Z[0],-m.Z[1],0];
+    setCal(f);
+    if(absA!=null)store.set('db_cal',JSON.stringify({f:cal.f,code,t:Date.now()}));
+    buzz(30);return true;
+  }
+  /* a phone that reloads mid-round gets its saved calibration back (compass-capable phones only) */
+  function tryRestore(){
+    if(cal)return;try{const c=JSON.parse(store.get('db_cal')||'null');if(c&&c.code===code&&Date.now()-c.t<6*3600e3&&Array.isArray(c.f))setCal(c.f)}catch(e){}
+  }
   async function askSensors(){
     const reqs=[];
     try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)reqs.push(DeviceMotionEvent.requestPermission())}catch(e){}
     try{if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)reqs.push(DeviceOrientationEvent.requestPermission())}catch(e){}
     await Promise.allSettled(reqs);
-    addEventListener('deviceorientation',onOri);addEventListener('devicemotion',onMot);
-    setTimeout(()=>{if(!gotMot&&mode==='swing'){setMode('swipe');note('Motion sensor nahi mila, Swipe mode chalu kiya')}},2500);
+    addEventListener('deviceorientationabsolute',onAbs);addEventListener('deviceorientation',onOri);addEventListener('devicemotion',onMot);
+    setTimeout(()=>{if(!gotMot||!ori)sensorFail()},2500);
   }
+
+  /* ---------- swing (shared by practice + real throw) ---------- */
+  function holdStart(e,btn){
+    e.preventDefault();holding=true;holdT=performance.now();sw=swMin=swMax=0;x0=pose.x;
+    const yw=M?M.Y:cal.f;let F=[yw[0],yw[1],0];
+    if(Math.hypot(F[0],F[1])<.3)F=cal.f;swF=norm(F);swR=cross(swF,cal.u);
+    btn.classList.add('hold');try{btn.setPointerCapture(e.pointerId)}catch(_){}
+  }
+  function evalSwing(){
+    const now=performance.now();swF=null;
+    if(now-holdT<250){sw=0;return{err:'Button dabake rakho, phir swing karke chhodo'}}
+    const w=samples.filter(m=>now-m.t<600);
+    const maxSw=Math.max(0,...w.map(m=>Math.abs(m.sr))),maxMag=Math.max(0,...w.map(m=>m.mag)),maxAc=Math.max(0,...w.map(m=>m.ac));
+    const p=Math.max((maxSw-80)/380,(maxMag-90)/480,(maxAc-4)/26);
+    if(!(p>.05)||(swMax-swMin<20&&maxAc<6)){sw=0;return{err:'Swing nahi hua. Haath peeche le jaake aage swing karo, phir chhodo.'}}
+    const tail=w.filter(m=>now-m.t<160),avg=k=>tail.length?tail.reduce((a,m)=>a+m[k],0)/tail.length:0;
+    const v=w.filter(m=>now-m.t<100);let ang=0;
+    if(v.length>1){const a=v[0],b=v[v.length-1],d=Math.max(.016,(b.t-a.t)/1000),vl=(b.lat-a.lat)/d,vf=(b.fwd-a.fwd)/d;if(vf>.3)ang=clamp(Math.atan2(vl,vf)*R2D*.6,-3,3)}
+    sw=0;
+    return{power:.12+.88*Math.min(1,p),hook:clamp(avg('rr')/400,-1,1),ang};
+  }
+  const desc=r=>'Power '+Math.round(r.power*100)+'%'+(Math.abs(r.hook)>.15?' · Spin '+(r.hook<0?'left':'right'):'')+(Math.abs(r.ang)>.4?' · Direction '+(r.ang<0?'left':'right'):'');
+
+  /* ---------- calibration wizard (must finish before the game) ---------- */
+  const STEPS=[
+    {n:'Center set',t:'Phone ko ball ki tarah pakdo: screen upar, angootha screen pe. Phone ka upar wala hissa TV ki taraf seedha point karo, phir neeche wala button dabao.',btn:1},
+    {n:'Left',t:'Ab phone ko dheere se LEFT ghumao, jab tak dot left wale gol ghere mein na aa jaye. Wahan 1 second ruko.',x:-.36,v:0,ok:p=>p.x<=-.3},
+    {n:'Right',t:'Ab RIGHT ghumao, right wale ghere tak. Wahan ruko.',x:.36,v:0,ok:p=>p.x>=.3},
+    {n:'Upar',t:'Ab haath UPAR uthao, phone ka upar wala hissa aasmaan ki taraf jaye.',x:0,v:.62,ok:p=>p.v>=.45},
+    {n:'Neeche',t:'Ab haath NEECHE latkao, jaise ball pakad ke khade ho.',x:0,v:-.75,ok:p=>p.v<=-.6},
+    {n:'Center',t:'Wapas TV ki taraf seedha point karo, dot beech ke ghere mein lao.',x:0,v:0,ok:p=>Math.abs(p.x)<.12&&Math.abs(p.v)<.25},
+    {n:'Practice swing',t:'Practice swing: bada button dabake rakho, haath peeche le jao, aage swing karo aur button chhod do. Ball nahi jayegi, sirf practice hai.',swing:1}
+  ];
+  const W={on:false,i:0,hold:0,t0:0,busy:false,tick:0};
+  $('wdots').innerHTML=STEPS.map(()=>'<i></i>').join('');
+  const place=(el,x,v)=>{el.style.left=(50+clamp(x/.42,-1.15,1.15)*38)+'%';el.style.top=(50-clamp(v,-1.1,1.1)*40)+'%'};
+  function wizStart(){W.on=true;W.i=0;cal=null;pose={x:0,f:1,v:0};store.set('db_cal','');wizShow();showPanel()}
+  function wizShow(){
+    const st=STEPS[W.i];W.hold=0;W.t0=performance.now();W.busy=false;
+    $('wstep').textContent='Calibration '+(W.i+1)+'/'+STEPS.length+' · '+st.n;
+    $('wtext').textContent=st.t;
+    if(!noSensor){$('wnote').textContent='';$('wnote').style.color=''}
+    [...$('wdots').children].forEach((d,k)=>d.className=k<W.i?'done':k===W.i?'on':'');
+    $('wbtn').classList.toggle('hide',!st.btn);$('ptb').classList.toggle('hide',!st.swing);$('cbox').classList.toggle('hide',!!st.swing);
+    const tg=$('ctarget');tg.classList.remove('hit');
+    if(st.x!=null){tg.classList.remove('hide');place(tg,st.x,st.v)}else tg.classList.add('hide');
+    tx({t:'cal',step:W.i,x:+pose.x.toFixed(2),v:+pose.v.toFixed(2)});
+  }
+  function wizPass(msg){
+    if(W.busy)return;W.busy=true;$('ctarget').classList.add('hit');$('wnote').style.color='';$('wnote').textContent=msg||'Badhiya! ✓';buzz(60);
+    setTimeout(()=>{if(!W.on)return;W.i++;if(W.i>=STEPS.length){W.on=false;done=true;tx({t:'ready'});showPanel();renderStatus()}else wizShow()},msg?1500:650);
+  }
+  $('wbtn').onclick=()=>{if(calibrate())wizPass('Center set ho gaya ✓')};
+  $('wrestart').onclick=wizStart;
+  $('wredo').onclick=()=>{done=false;tx({t:'unready'});wizStart()};
+  setInterval(()=>{
+    if(!W.on)return;const st=STEPS[W.i];
+    place($('cdot'),pose.x,pose.v);
+    if(st.ok&&cal&&!W.busy){
+      if(st.ok(pose)){W.hold+=50;if(W.hold>=600)wizPass()}else W.hold=0;
+      if(performance.now()-W.t0>15000&&!noSensor)$('wnote').textContent='Mushkil ho raha hai? Upar "Dobara shuru" dabao aur phone TV ki taraf rakh ke Center set karo.';
+    }
+    if(++W.tick%2===0)tx({t:'cal',step:W.i,x:+pose.x.toFixed(2),v:+pose.v.toFixed(2)});
+  },50);
+  const ptb=$('ptb');
+  ptb.addEventListener('pointerdown',e=>{if(!W.on||!cal||W.busy)return;holdStart(e,ptb)});
+  const pRelease=()=>{
+    if(!holding)return;holding=false;ptb.classList.remove('hold');
+    const r=evalSwing();
+    if(r.err){$('wnote').style.color='#ffd27a';$('wnote').textContent=r.err;return}
+    wizPass(desc(r)+(r.power<.35?' · Agli baar thoda zor se!':' · Badhiya! ✓'));
+  };
+  ptb.addEventListener('pointerup',pRelease);ptb.addEventListener('pointercancel',pRelease);
+  ptb.addEventListener('contextmenu',e=>e.preventDefault());
+
+  /* ---------- screens ---------- */
+  function showPanel(){
+    const lobby=S.phase==='lobby'||S.phase==='wait'||!S.phase;
+    $('wiz').classList.toggle('hide',!(lobby&&W.on));
+    $('wready').classList.toggle('hide',!(lobby&&!W.on&&(done||S.ready)));
+    $('controls').classList.toggle('hide',lobby);
+  }
+  function renderStatus(){
+    const m=S;let st,sub='';
+    if(!m.phase)return;
+    if(m.phase==='wait'){st=m.over?'Pichla game khatam':'Abhi ek game chal raha hai';sub=(W.on?'Tab tak calibration poora kar lo. ':'')+'Agla game shuru hote hi tum jud jaoge.'}
+    else if(m.phase==='lobby'){
+      if(W.on){st='Calibration karo';sub='Ye poora hone ke baad hi game shuru hoga'}
+      else if(m.allReady){st=m.host?'Sab ready! Start dabao':'Sab ready! Host start karega';sub=m.players+' player'+(m.players>1?'s':'')}
+      else{st='Baaki players ka intezaar';sub=(m.readyCount||0)+'/'+m.players+' ready'}
+    }
+    else if(m.phase==='over'){st='Game khatam!';sub='Tumhara score: '+m.score}
+    else if(m.paused){st='Game ruka hua hai';sub=m.host?'Left menu mein Resume dabao':'Host resume karega'}
+    else if(m.aiming){st='Tumhari baari!';sub='Frame '+m.frame+' · Ball '+m.ball+' · Score '+m.score}
+    else if(m.turn){st='Ball ja rahi hai...';sub='Score '+m.score}
+    else{st=String(m.cur)+' khel raha hai';sub='Tumhara score: '+m.score}
+    $('pstatus').textContent=st;$('psub').textContent=sub;
+    $('pstart').classList.toggle('hide',!(m.phase==='lobby'&&m.host&&m.allReady&&!W.on));
+    $('pagain').classList.toggle('hide',m.phase!=='over');
+  }
+
+  /* ---------- network ---------- */
   function showJoin(msg){$('pjoin').classList.remove('hide');$('pctl').classList.add('hide');if(msg)$('pstat').textContent=msg}
   function showCtl(){$('pjoin').classList.add('hide');$('pctl').classList.remove('hide');$('lost').classList.add('hide')}
   function lost(){if($('pctl').classList.contains('hide'))return;$('lost').classList.remove('hide')}
+  const NETHELP='Phone TV tak pahunch nahi pa raha. Ye check karo: (1) Phone usi WiFi pe ho jisse TV juda hai, mobile data pe nahi. (2) Phone mein VPN (jaise Tailscale) ya data saver band ho. (3) Chrome browser use karo. Phir "Dobara try karo" dabao.';
+  function cellWarn(){try{const c=navigator.connection;if(c&&c.type==='cellular')$('pnet').textContent='Dhyan do: tum mobile data pe ho. Pehle TV wale WiFi se juddo, warna connect nahi hoga.'}catch(e){}}
+  cellWarn();
   function connect(){
-    $('pstat').textContent='TV se jud rahe hain...';
+    $('pstat').textContent='Server se jud rahe hain... (1/3)';$('pjoinbtn').textContent='Dobara try karo';
     if(typeof Peer==='undefined'){$('pstat').textContent='Library load nahi hui. Page refresh karo.';return}
     try{peer&&peer.destroy()}catch(e){}
-    try{peer=new Peer({debug:0})}catch(e){$('pstat').textContent='Ye browser support nahi karta. Chrome ya Safari use karo.';return}
+    try{peer=new Peer(PEER_OPTS)}catch(e){$('pstat').textContent='Ye browser support nahi karta. Chrome ya Safari use karo.';return}
+    const t0=setTimeout(()=>{if(!peer.open)showJoin('Internet server tak nahi pahunch pa rahe. Internet check karke "Dobara try karo" dabao.')},9000);
     peer.on('open',()=>{
+      clearTimeout(t0);$('pstat').textContent='TV se direct connection bana rahe hain... (2/3)';
       conn=peer.connect(PREFIX+code,{serialization:'json',reliable:true});
-      const to=setTimeout(()=>{if(!conn.open)showJoin('TV nahi mila. TV pe game khula hai? Code: '+code)},10000);
-      conn.on('open',()=>{clearTimeout(to);conn.send({t:'hi',name,pid});showCtl()});
+      const to=setTimeout(()=>{if(!conn.open){showJoin(NETHELP);try{conn.close()}catch(e){}}},12000);
+      conn.on('iceStateChanged',st=>{if(st==='failed'&&!conn.open){clearTimeout(to);showJoin(NETHELP)}});
+      conn.on('open',()=>{clearTimeout(to);$('pstat').textContent='Jud gaye! (3/3)';conn.send({t:'hi',name,pid,ready:done});showCtl()});
       conn.on('data',onData);conn.on('close',lost);conn.on('error',lost);
     });
     peer.on('error',e=>{if(!$('pctl').classList.contains('hide'))lost();else showJoin(e.type==='peer-unavailable'?'TV nahi mila. TV pe game khula hai? Code: '+code:'Connection error ('+e.type+'). Dobara try karo.')});
   }
   $('pjoinbtn').onclick=async()=>{name=($('pname').value||'').trim().slice(0,14)||'Player';store.set('db_name',name);await askSensors();connect();wake()};
   $('relink').onclick=()=>{$('lost').classList.add('hide');showJoin();connect()};
-  const tx=m=>{try{if(conn&&conn.open)conn.send(m)}catch(e){}};
   $('pstart').onclick=()=>tx({t:'start'});
   $('pagain').onclick=()=>tx({t:'again'});
-  $('mleft').onclick=()=>tx({t:'move',dx:-1});
-  $('mright').onclick=()=>tx({t:'move',dx:1});
 
   function onData(m){
     if(!m||typeof m!=='object')return;
@@ -3049,62 +3236,54 @@ function phoneMain(code){
     const was=S.aiming;S=m;
     document.documentElement.style.setProperty('--pc',/^#[0-9a-f]{6}$/i.test(m.color)?m.color:'#ffb627');
     $('pchip').textContent=m.name;$('pchip').style.background='var(--pc)';
-    let st,sub='';
-    if(m.phase==='lobby'){st=m.host?'Sab aa gaye? Start dabao':'Jud gaye! Host start karega';sub=m.players+' player'+(m.players>1?'s':'')+' TV pe'}
-    else if(m.phase==='over'){st='Game khatam!';sub='Tumhara score: '+m.score}
-    else if(m.aiming){st='Tumhari baari!';sub='Frame '+m.frame+' · Ball '+m.ball+' · Score '+m.score}
-    else if(m.turn){st='Ball ja rahi hai...';sub='Score '+m.score}
-    else{st=String(m.cur)+' khel raha hai';sub='Tumhara score: '+m.score}
-    $('pstatus').textContent=st;$('psub').textContent=sub;
-    $('pstart').classList.toggle('hide',!(m.phase==='lobby'&&m.host));
-    $('pagain').classList.toggle('hide',m.phase!=='over');
-    $('controls').classList.toggle('off',!m.aiming);
-    if(m.aiming&&!was){cal=null;holding=false;showCal(true);note('');try{navigator.vibrate&&navigator.vibrate([70,50,70])}catch(e){}}
+    if(m.phase==='lobby'||m.phase==='wait'){if(!m.ready&&!done&&!W.on)wizStart()}
+    else W.on=false;
+    showPanel();renderStatus();
+    $('controls').classList.toggle('off',!m.aiming||!!m.paused);
+    renderRail();
+    if(m.aiming&&!was){holding=false;if(!cal)tryRestore();showCal(!cal);note(cal?'Tumhari baari! Phone ghuma ke jagah chuno, phir swing.':'');buzz([70,50,70])}
   }
 
-  function doThrow(power,hook,ang){
-    if(!S.aiming)return;
-    S.aiming=false;$('controls').classList.add('off');
-    tx({t:'throw',power,hook,ang});
-    try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}
-    note('Power '+Math.round(power*100)+'%'+(Math.abs(hook)>.15?' · Spin '+(hook<0?'left':'right'):'')+(Math.abs(ang)>.4?' · Direction '+(ang<0?'left':'right'):''));
+  /* ---------- host menu (first player only) ---------- */
+  let confirmT=0;
+  function renderRail(){
+    const h=!!S.host&&S.phase!=='lobby'&&S.phase!=='wait',live=S.phase==='aim'||S.phase==='roll'||S.phase==='after';
+    $('hrail').classList.toggle('hide',!h);document.body.classList.toggle('hostpad',h);
+    $('hPause').disabled=!live;$('hPause').querySelector('span').textContent=S.paused?'Resume':'Pause';
+    $('hPause').querySelector('.ip').classList.toggle('hide',!!S.paused);$('hPause').querySelector('.ir').classList.toggle('hide',!S.paused);
+    $('hQR').disabled=S.phase==='lobby';$('hQR').classList.toggle('on',!!S.qr);
+    $('hMenu').disabled=S.phase==='lobby';
   }
+  $('hPause').onclick=()=>tx({t:'menu',a:S.paused?'resume':'pause'});
+  $('hQR').onclick=()=>tx({t:'menu',a:'qr'});
+  $('hMenu').onclick=()=>{
+    const b=$('hMenu');
+    if(Date.now()-confirmT<3000){confirmT=0;b.classList.remove('warn2');b.querySelector('span').textContent='Menu';tx({t:'menu',a:'lobby'});return}
+    confirmT=Date.now();b.classList.add('warn2');b.querySelector('span').textContent='Pakka?';
+    note('Main menu pe jaane se ye game khatam ho jayega. Pakka ho to Menu dobara dabao.');
+    setTimeout(()=>{if(Date.now()-confirmT>=2900){b.classList.remove('warn2');b.querySelector('span').textContent='Menu'}},3000);
+  };
+
+  /* ---------- real throw ---------- */
+  $('calbtn').onclick=()=>{if(calibrate()){showCal(false);note('Center set. Phone ghuma ke jagah chuno, phir swing.')}};
+  $('recal').onclick=()=>{showCal(true);note('Phone TV ki taraf seedha karke Center set dabao')};
+  setInterval(()=>{
+    $('aimdot').style.left=`calc(${50+clamp(pose.x/.42,-1,1)*50}% - 14px)`;
+    const m=$('swmeter').firstElementChild,v=clamp(sw/120,-1,1);m.style.left=(v<0?50+v*50:50)+'%';m.style.width=Math.abs(v)*50+'%';
+    if(S.aiming&&!S.paused&&cal)tx({t:'hand',x:+pose.x.toFixed(3),f:+pose.f.toFixed(3),v:+pose.v.toFixed(3),h:holding?1:0});
+  },33);
   const tb=$('tb');
-  tb.addEventListener('pointerdown',e=>{if(!S.aiming||!cal)return;e.preventDefault();holding=true;holdT=performance.now();sw=swMin=swMax=0;x0=pose.x;
-    {const yw=qrot(cal.q,[0,1,0]),k=dot(yw,cal.u);let F=[yw[0]-k*cal.u[0],yw[1]-k*cal.u[1],yw[2]-k*cal.u[2]];if(Math.hypot(F[0],F[1],F[2])<.3)F=cal.f;swF=norm(F);swR=cross(swF,cal.u)}tb.classList.add('hold');try{tb.setPointerCapture(e.pointerId)}catch(_){}});
+  tb.addEventListener('pointerdown',e=>{if(!S.aiming||S.paused||!cal)return;holdStart(e,tb)});
   const release=()=>{
     if(!holding)return;holding=false;tb.classList.remove('hold');
-    const now=performance.now();
-    if(now-holdT<250){sw=0;note('Button dabake rakho, phir swing karke chhodo');return}
-    const w=samples.filter(m=>now-m.t<600);
-    const maxSw=Math.max(0,...w.map(m=>Math.abs(m.sr))),maxMag=Math.max(0,...w.map(m=>m.mag)),maxAc=Math.max(0,...w.map(m=>m.ac));
-    const p=Math.max((maxSw-80)/380,(maxMag-90)/480,(maxAc-4)/26);
-    if(!(p>.05)||(swMax-swMin<20&&maxAc<6)){sw=0;note('Swing nahi hua. Haath peeche le jaake aage swing karo, phir chhodo.');return}
-    const tail=w.filter(m=>now-m.t<160),avg=k=>tail.length?tail.reduce((a,m)=>a+m[k],0)/tail.length:0;
-    const v=w.filter(m=>now-m.t<100);let ang=0;
-    if(v.length>1){const a=v[0],b=v[v.length-1],d=Math.max(.016,(b.t-a.t)/1000),vl=(b.lat-a.lat)/d,vf=(b.fwd-a.fwd)/d;if(vf>.3)ang=clamp(Math.atan2(vl,vf)*R2D*.6,-3,3)}
-    doThrow(.12+.88*Math.min(1,p),clamp(avg('rr')/400,-1,1),ang);
-    swF=null;
-    sw=0;
+    const r=evalSwing();if(r.err){note(r.err);return}
+    if(!S.aiming||S.paused)return;
+    S.aiming=false;$('controls').classList.add('off');
+    tx({t:'throw',power:r.power,hook:r.hook,ang:r.ang});buzz(40);note(desc(r));
   };
   tb.addEventListener('pointerup',release);tb.addEventListener('pointercancel',release);
   tb.addEventListener('contextmenu',e=>e.preventDefault());
-
-  const pad=$('pad');let swp=null;
-  pad.addEventListener('pointerdown',e=>{if(!S.aiming)return;e.preventDefault();swp=[[e.clientX,e.clientY,performance.now()]];try{pad.setPointerCapture(e.pointerId)}catch(_){}});
-  pad.addEventListener('pointermove',e=>{if(swp)swp.push([e.clientX,e.clientY,performance.now()])});
-  const swEnd=()=>{
-    if(!swp)return;const pts=swp;swp=null;if(pts.length<3)return;
-    const a=pts[0],b=pts[pts.length-1],dx=b[0]-a[0],dy=a[1]-b[1];
-    if(dy<50){note('Neeche se upar swipe karo');return}
-    let k=pts.length-1;while(k>0&&b[2]-pts[k][2]<110)k--;
-    const v=Math.hypot(b[0]-pts[k][0],b[1]-pts[k][1])/Math.max(16,b[2]-pts[k][2]);
-    const L=Math.hypot(dx,dy),ux=dx/L,uy=-dy/L;let dev=0;
-    for(const q of pts){const c=(q[0]-a[0])*uy-(q[1]-a[1])*ux;if(Math.abs(c)>Math.abs(dev))dev=c}
-    doThrow(.12+.88*clamp((v-.35)/2.4,0,1),clamp(dev/L*4,-1,1),clamp(Math.atan2(dx,dy)*180/Math.PI/12*2.6,-2.6,2.6));
-  };
-  pad.addEventListener('pointerup',swEnd);pad.addEventListener('pointercancel',swEnd);
-  if(Q.has('test'))window.__p={showCtl,onData,doThrow,calibrate,showCal,get st(){return{pose,sw,cal}}};
+  if(Q.has('test'))window.__p={showCtl,onData,calibrate,showCal,wizStart,W,get st(){return{pose,sw,cal,done}}};
 }
 }
 </script>
