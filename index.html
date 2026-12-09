@@ -74,10 +74,8 @@ button{font:inherit;cursor:pointer}
 
   <style>
   .ov{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(90deg,rgba(22,4,12,.95),rgba(22,4,12,.72));padding:4vh 5vw;overflow:auto}
-  .lgrid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:5vw;align-items:center;width:min(1500px,100%)}
   .big{font-size:clamp(40px,6.6vw,128px);line-height:.92;margin:0;color:var(--gold);font-weight:800}
   .tag{font-size:clamp(18px,2vw,38px);margin:.35em 0 .8em;line-height:1.15}
-  .steps{font-size:clamp(15px,1.35vw,26px);color:var(--dim);padding-left:1.2em;margin:0 0 1.1em;line-height:1.35}
   .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(14em,1fr));gap:.45em .7em;font-size:clamp(12px,1.05vw,20px);min-height:2.6em}
   .pcard{display:flex;align-items:center;gap:.5em;background:rgba(255,244,230,.07);border:1px solid rgba(255,244,230,.14);border-radius:.8em;padding:.35em .6em}
   .pcard.ok{border-color:rgba(154,217,75,.7);background:rgba(154,217,75,.12)}
@@ -89,54 +87,78 @@ button{font:inherit;cursor:pointer}
   .mbox::before,.mbox::after{content:"";position:absolute;background:rgba(255,244,230,.18)}
   .mbox::before{left:50%;top:0;bottom:0;width:1px}.mbox::after{top:50%;left:0;right:0;height:1px}
   .mbox i{position:absolute;width:.6em;height:.6em;border-radius:50%;left:calc(50% - .3em);top:calc(50% - .3em)}
-  .rdy{font-size:clamp(14px,1.2vw,22px);color:var(--gold);font-weight:700;margin:.6em 0 0}
+  .rdy{font-size:.85em;color:var(--gold);font-weight:700}
   .chip{font-size:clamp(15px,1.4vw,26px);padding:.15em .85em;border-radius:99px;font-weight:800;color:#2b0a16}
-  .wait{font-size:clamp(14px,1.2vw,22px);color:var(--dim);font-style:italic}
-  .qrc{background:#fff4e6;color:#2b0a16;border-radius:26px;padding:2vw;text-align:center;box-shadow:0 2vh 6vh rgba(0,0,0,.5)}
-  #qr{aspect-ratio:1;display:grid;place-items:center;font-size:clamp(14px,1.2vw,22px)}
-  #qr img{width:100%;height:auto;display:block;image-rendering:pixelated;background:#fff}
-  .qrc p{margin:.4em 0 0;font-size:clamp(14px,1.2vw,22px);font-weight:700}
-  #code{font-size:clamp(28px,3.4vw,66px);font-weight:800;line-height:1.05;letter-spacing:.06em}
-  #jurl{font-size:clamp(10px,.8vw,14px);word-break:break-all;color:#7a4352;line-height:1.3}
-  .hint{font-size:clamp(12px,.95vw,17px);color:var(--dim);opacity:.85;margin-top:1.3em;line-height:1.4}
-  .err{color:#ff8fa3;font-weight:700}
-  #over .box,#pauseov .box{text-align:center;max-width:900px}
-  #meme{position:fixed;left:50%;bottom:7vh;transform:translateX(-50%);max-width:min(78vw,1300px);background:rgba(14,3,8,.92);border:.25vw solid var(--gold);border-radius:1.4vw;padding:1.4vh 2.4vw;text-align:center;box-shadow:0 2vh 6vh rgba(0,0,0,.6);pointer-events:none;z-index:6}
-  #meme b{display:block;font-size:clamp(22px,3.3vw,64px);line-height:1.1;font-weight:800;color:#fff;text-wrap:balance;text-shadow:0 .06em 0 #000,0 0 .3em rgba(0,0,0,.6)}
-  #meme.go{animation:mpop .5s cubic-bezier(.2,1.4,.4,1)}
-  @keyframes mpop{0%{opacity:0;transform:translateX(-50%) translateY(4vh) scale(.8)}100%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}}
-  #qrmini{position:fixed;left:2vw;bottom:3vh;display:flex;gap:1.2vw;align-items:center;background:#fff4e6;color:#2b0a16;border-radius:20px;padding:1.2vw;box-shadow:0 2vh 5vh rgba(0,0,0,.5);max-width:34vw;font-size:clamp(13px,1.1vw,20px);line-height:1.3}
-  #qr2{width:clamp(120px,11vw,220px);flex:none}#qr2 img{width:100%;display:block;image-rendering:pixelated}
-  #code2{font-size:2em;font-weight:800;letter-spacing:.05em}#qrmini p{margin:.3em 0 0;color:#7a4352}
-  #olist{list-style:none;padding:0;margin:1em auto;font-size:clamp(18px,2vw,40px);line-height:1.5;max-width:700px}
-  #olist.many{columns:2;column-gap:3em;font-size:clamp(15px,1.5vw,30px);max-width:1100px}
-#olist li{break-inside:avoid;display:flex;justify-content:space-between;gap:1em;border-bottom:1px solid rgba(255,244,230,.15)}
-  @media(max-width:700px){.lgrid{grid-template-columns:1fr}}
+  #lobby{display:block;overflow:auto;padding:0;background:radial-gradient(90% 80% at 0% 0%,rgba(110,28,60,.45),transparent 60%),linear-gradient(180deg,rgba(15,3,9,.95),rgba(24,5,13,.9));-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+  .lwrap{min-height:100%;display:flex;flex-direction:column;gap:2.4vh;padding:3.2vh 4vw 2.6vh;max-width:1700px;margin:0 auto}
+  .lhead{display:flex;align-items:center;justify-content:space-between;gap:1em;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:.55em;font-weight:800;font-size:clamp(18px,1.6vw,30px)}
+  .brand svg{width:1.9em;height:1.9em;flex:none}
+  .lpills{display:flex;gap:.6em;flex-wrap:wrap}
+  .pill{display:inline-flex;align-items:center;gap:.5em;font-size:clamp(12px,.95vw,17px);font-weight:700;padding:.45em 1em;border-radius:99px;background:rgba(255,182,39,.12);color:var(--gold);border:1px solid rgba(255,182,39,.35)}
+  .mobwarn{margin:0;background:#ffd27a;color:#2b0a16;border-radius:14px;padding:.8em 1em;font-weight:700;font-size:15px;line-height:1.35}
+  .lmain{flex:1;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.6fr);gap:4vw;align-items:center}
+  .lt{font-size:clamp(34px,4.4vw,88px);line-height:1;margin:0 0 .22em;font-weight:800;color:var(--gold);text-wrap:balance}
+  .lsub{font-size:clamp(16px,1.45vw,28px);margin:0 0 1.3em;opacity:.92}
+  .lsteps{list-style:none;margin:0 0 1.5em;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.9vw;font-size:clamp(12px,1vw,19px)}
+  .lsteps li{background:rgba(255,244,230,.055);border:1px solid rgba(255,244,230,.12);border-radius:1em;padding:1em 1em 1.1em}
+  .lsteps i{display:grid;place-items:center;width:2em;height:2em;border-radius:50%;background:var(--gold);color:#2b0a16;font-style:normal;font-weight:800;margin-bottom:.7em}
+  .lsteps b{display:block;font-size:1.12em;line-height:1.2}
+  .lsteps span{display:block;color:var(--dim);line-height:1.35;margin-top:.25em}
+  .lplay{background:rgba(0,0,0,.28);border:1px solid rgba(255,244,230,.1);border-radius:1.2em;padding:1em 1.2em 1.1em;font-size:clamp(13px,1.1vw,21px)}
+  .lph{display:flex;justify-content:space-between;align-items:baseline;gap:1em;margin-bottom:.7em}
+  .lph b{font-size:1.05em}
+  .empty{grid-column:1/-1;display:flex;align-items:center;gap:.8em;color:var(--dim);padding:.3em 0}
+  .empty i{width:.7em;height:.7em;border-radius:50%;background:var(--gold);flex:none;animation:pl 1.6s infinite}
+  @keyframes pl{0%{box-shadow:0 0 0 0 rgba(255,182,39,.6)}100%{box-shadow:0 0 0 .9em rgba(255,182,39,0)}}
+  .qrc{background:#fff4e6;color:#2b0a16;border-radius:24px;padding:1.6vw 1.6vw 1.3vw;text-align:center;box-shadow:0 2vh 6vh rgba(0,0,0,.55)}
+  .qrt{font-weight:800;font-size:clamp(16px,1.35vw,26px);margin-bottom:.5em}
+  #qr{aspect-ratio:1;display:grid;place-items:center;font-size:clamp(14px,1.1vw,20px);color:#7a4352}
+  #qr img{width:100%;height:auto;display:block;image-rendering:pixelated;background:#fff;border-radius:6px}
+  .qrcode{display:flex;justify-content:center;align-items:baseline;gap:.6em;margin-top:.7em}
+  .qrcode span{font-size:clamp(12px,.9vw,16px);color:#7a4352;font-weight:700}
+  #code{font-size:clamp(26px,2.8vw,56px);font-weight:800;line-height:1.05;letter-spacing:.06em}
+  #jurl{font-size:clamp(10px,.72vw,13px);word-break:break-all;color:#9a6474;line-height:1.3;margin-top:.3em}
+  .lfoot{display:flex;justify-content:space-between;gap:1em;flex-wrap:wrap;color:var(--dim);font-size:clamp(11px,.85vw,15px);opacity:.75}
+  .kbd{display:none}
+  @media (hover:hover) and (pointer:fine){.kbd{display:inline}}
+  @media (max-width:900px),(orientation:portrait){.lmain{grid-template-columns:1fr;gap:20px}.qrc{order:-1;width:100%;max-width:340px;margin:0 auto;padding:18px}.lsteps{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.lwrap{padding:16px 16px 20px;gap:16px}}
+  
   </style>
   <div id="lobby" class="ov">
-    <div class="lgrid">
-      <div>
-        <h1 class="big">Dhaasu<br>Bowling</h1>
-        <p class="tag">Console nahi chahiye. Phone hi tumhara ball hai.</p>
-        <ol class="steps">
-          <li>Har player apne phone se QR scan kare (max 15)</li>
-          <li>Naam daal ke <b>Join</b> dabao, motion permission Allow karo</li>
-          <li>Phone pe <b>calibration</b> poora karo: left, right, upar, neeche aur ek practice swing</li>
-          <li>Sab ready hone ke baad pehla player phone pe <b>Start</b> dabaye</li>
+   <div class="lwrap">
+    <header class="lhead">
+      <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="30" cy="31" r="13" fill="#ffb627"/><circle cx="26" cy="26" r="2" fill="#2b0a16"/><circle cx="32" cy="25" r="2" fill="#2b0a16"/><circle cx="29" cy="31" r="2" fill="#2b0a16"/><path d="M13 4c3 0 4 3 3.4 6-.4 2-1.6 3.4-1.4 5.6.3 3 3.6 6.4 3.6 11.4 0 5.6-2.6 9-5.6 9s-5.6-3.4-5.6-9c0-5 3.3-8.4 3.6-11.4.2-2.2-1-3.6-1.4-5.6C9 7 10 4 13 4z" fill="#fff4e6"/><rect x="9.6" y="15" width="6.8" height="1.8" fill="#d7263d"/><rect x="9.4" y="18.2" width="7.2" height="1.8" fill="#d7263d"/></svg><span>Dhaasu Bowling</span></div>
+      <div class="lpills">
+        <span class="pill hide" id="sndhint"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Sound ke liye remote ka koi bhi button dabao</span>
+        <span class="pill hide" id="awake">TV jaagta rahe: remote ka koi bhi button dabao</span>
+      </div>
+    </header>
+    <p class="mobwarn hide" id="mobwarn">Ye TV wali screen hai. Ise TV ya laptop pe kholo, phir apne phone se QR scan karke khelo.</p>
+    <main class="lmain">
+      <section>
+        <h1 class="lt">Ghar ka bowling alley</h1>
+        <p class="lsub">Console nahi chahiye. Phone hi tumhara ball hai.</p>
+        <ol class="lsteps">
+          <li><i>1</i><b>QR scan karo</b><span>Har player apne phone se, max 15</span></li>
+          <li><i>2</i><b>Join karo</b><span>Naam daalo, motion permission Allow karo</span></li>
+          <li><i>3</i><b>Calibration</b><span>Left, right, upar, neeche aur ek practice swing</span></li>
+          <li><i>4</i><b>Start</b><span>Sab ready hone par pehla player Start dabaye</span></li>
         </ol>
-        <div class="pgrid" id="chips"><span class="wait">Players ka intezaar...</span></div>
-        <p class="rdy" id="rdy"></p>
-        <p class="hint err hide" id="sndhint">Sound (bowling alley + memes) ke liye remote ka koi bhi arrow button ek baar dabao.</p>
-        <p class="hint err hide" id="awake">TV sleep mein na jaye, isliye remote ka koi bhi arrow button ek baar dabao.</p>
-        <p class="hint" id="lhint">Har player ka calibration poora hone ke baad hi game shuru hoga. Laptop pe test: <b>R</b> = keyboard player, <b>Enter</b> = start.</p>
-      </div>
-      <div class="qrc">
+        <div class="lplay">
+          <div class="lph"><b>Players</b><span class="rdy" id="rdy"></span></div>
+          <div class="pgrid" id="chips"></div>
+        </div>
+      </section>
+      <aside class="qrc">
+        <div class="qrt">Scan karke judo</div>
         <div id="qr">TV ko server se jod rahe hain...</div>
-        <p>Scan karo ya code daalo</p>
-        <div id="code">-----</div>
+        <div class="qrcode"><span>Room code</span><b id="code">-----</b></div>
         <div id="jurl"></div>
-      </div>
-    </div>
+      </aside>
+    </main>
+    <footer class="lfoot"><span id="lhint">Har player ka calibration poora hone ke baad hi game shuru hoga.</span><span class="kbd">Laptop: R = keyboard player · Enter = start · P = pause</span></footer>
+   </div>
   </div>
   <div id="meme" class="hide"><b></b></div>
   <div id="pauseov" class="ov hide"><div class="box"><h2 class="big">Game ruka hai</h2><p class="tag">Host apne phone ke left menu se <b>Resume</b> dabaye</p></div></div>
@@ -2911,7 +2933,7 @@ function tvMain(){
   const allReady=()=>{const a=G.players.filter(p=>!p.away);return a.length>0&&a.every(p=>p.ready)};
   const pStatus=p=>p.ready?'✓ Ready':p.cstep>=0?(p.cstep+1)+'/'+CSTEPS.length+' · '+CSTEPS[p.cstep]:'Calibration shuru karega';
   function renderLobby(){
-    $('chips').innerHTML=G.players.length?G.players.map((p,i)=>`<div class="pcard${p.ready?' ok':''}" id="pc${i}"><span class="dot" style="background:${p.color}"></span><span class="pt"><span class="pn">${esc(p.name)}</span><span class="pst">${esc(pStatus(p))}</span></span><span class="mbox"><i style="background:${p.color}"></i></span></div>`).join(''):'<span class="wait">Players ka intezaar...</span>';
+    $('chips').innerHTML=G.players.length?G.players.map((p,i)=>`<div class="pcard${p.ready?' ok':''}" id="pc${i}"><span class="dot" style="background:${p.color}"></span><span class="pt"><span class="pn">${esc(p.name)}</span><span class="pst">${esc(pStatus(p))}</span></span><span class="mbox"><i style="background:${p.color}"></i></span></div>`).join(''):'<div class="empty"><i></i>Abhi koi player nahi juda. Phone se QR scan karo.</div>';
     const n=G.players.filter(p=>p.ready).length;
     $('rdy').textContent=!G.players.length?'':allReady()?'Sab ready! Pehla player phone pe Start dabaye.':n+'/'+G.players.length+' ready. Baaki players calibration kar rahe hain...';
   }
@@ -3178,6 +3200,8 @@ function tvMain(){
   }
   requestAnimationFrame(loop);
   setInterval(()=>{$('sndhint').classList.toggle('hide',sfx.running)},1500);
+  try{if(matchMedia('(pointer:coarse) and (max-width:900px)').matches)$('mobwarn').classList.remove('hide')}catch(e){}
+  renderLobby();
   wake();
   openPeer();
   if(Q.has('test'))window.__t={G,throwBall,step,rack,startGame,endRoll,nextTurn,renderBoard,renderTurn,frames,pos,set cam(v){camY=v}};
