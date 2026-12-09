@@ -196,6 +196,12 @@ button{font:inherit;cursor:pointer}
 #hrail button:disabled{opacity:.3}
 #hrail button:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
 body.hostpad #ph{padding-left:76px}
+#relaytag{display:inline-block;font-size:12px;font-weight:700;color:#2b0a16;background:#ffd27a;border-radius:99px;padding:1px 10px;margin-top:4px}
+#relaytag.hide{display:none}
+.tchk{display:flex;justify-content:center;gap:8px;margin:10px 0 0}
+.tchk span{font-size:14px;font-weight:800;padding:4px 12px;border-radius:99px;background:rgba(255,244,230,.12);color:var(--dim)}
+.tchk span.ok{background:#9ad94b;color:#2b0a16}
+.tchk.hide{display:none}
 #pfb{min-height:1.4em;font-size:17px;font-weight:700;color:var(--gold);text-align:center;margin-top:6px}
 #lost{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));background:#ff8fa3;color:#2b0a16;border-radius:16px;padding:12px 14px;font-weight:700}
 #lost .btn{background:#2b0a16;color:var(--ink);margin-top:8px;min-height:48px}
@@ -215,6 +221,7 @@ body.hostpad #ph{padding-left:76px}
   <section id="pctl" class="hide">
     <div class="top"><span>Dhaasu Bowling</span><span id="pchip"></span></div>
     <div id="pstatus" role="status">Jud gaye!</div>
+    <span id="relaytag" class="hide">Relay mode: thoda delay ho sakta hai</span>
     <div id="psub"></div>
     <button id="pstart" class="btn hide">Game shuru karo</button>
     <button id="pagain" class="btn hide">Phir se khelo</button>
@@ -224,7 +231,8 @@ body.hostpad #ph{padding-left:76px}
       <p id="wtext" class="wtext"></p>
       <div class="cbox" id="cbox"><span class="cl l">Left</span><span class="cl r">Right</span><span class="cl u">Upar</span><span class="cl d">Neeche</span><div id="ctarget"></div><div id="cdot"></div></div>
       <button id="wbtn" class="btn bigc hide">Center set karo</button>
-      <button id="ptb" class="tbtn hide">Dabake rakho<br>Swing karo<br>Chhodo</button>
+      <div class="tchk hide" id="pchk"><span data-k="s">Kadam 0/2</span><span data-k="b">Haath peeche</span></div>
+      <button id="ptb" class="tbtn hide">Dabake rakho<br>2 kadam chalo<br>Swing · Chhodo</button>
       <p id="wnote" class="wnote" role="status"></p>
     </div>
     <div id="wready" class="hide">
@@ -241,8 +249,9 @@ body.hostpad #ph{padding-left:76px}
         <p class="small c">Ball haath mein hai. Phone jaise hilaoge, TV pe ball waise hi hilegi</p>
         <div class="aimtrack"><div id="aimdot"></div></div>
         <div id="swmeter"><i></i></div>
-        <button id="tb" class="tbtn">Dabake rakho<br>Swing karo<br>Chhodo</button>
-        <p class="small c">Sirf button chhodna hai, phone nahi! <button id="recal" class="lnk">Center theek nahi? Reset</button></p>
+        <div class="tchk" id="tchk"><span data-k="s">Kadam 0/2</span><span data-k="b">Haath peeche</span></div>
+        <button id="tb" class="tbtn">Dabake rakho<br>2 kadam chalo<br>Swing · Chhodo</button>
+        <p class="small c">Khade hoke khelo: button dabake 2 kadam chalo, haath peeche, phir aage swing. Sirf button chhodna hai, phone nahi! <button id="recal" class="lnk">Center theek nahi? Reset</button></p>
       </div>
     </div>
     <div id="pfb" role="status"></div>
@@ -2578,6 +2587,42 @@ const MAXP=15;
 const PREFIX='dhaasu-bowl-';
 /* Agar kabhi apna TURN server (jaise Metered ka free account) lena ho, uski entry yahan EXTRA_ICE mein daalni hai */
 const EXTRA_ICE=[];
+/* Relay fallback: agar phone aur TV ka direct (WebRTC) link na bane, to messages in public servers ke through jaate hain */
+const RELAYS=[{u:'wss://public.cloud.shiftr.io',user:'public',pass:'public'},{u:'wss://broker.emqx.io:8084/mqtt'},{u:'wss://broker.hivemq.com:8884/mqtt'}];
+const topicBase=(c,k)=>'dhaasu-bowl/v1/'+c+(k?'-'+k:'');
+const rnd=n=>Math.random().toString(36).slice(2,2+n);
+/* tiny MQTT 3.1.1 client (QoS 0) */
+function mqttClient(r,cid,onMsg,onUp,onFail){
+  const enc=new TextEncoder(),dec=new TextDecoder();
+  const S=t=>{const b=enc.encode(t);return[b.length>>8,b.length&255,...b]};
+  const RL=n=>{const o=[];do{let d=n%128;n=Math.floor(n/128);if(n>0)d|=128;o.push(d)}while(n>0);return o};
+  const PK=(h,b)=>new Uint8Array([h,...RL(b.length),...b]);
+  let ws=null,buf=new Uint8Array(0),up=false,ping=null,pid=1,stop=false,tries=0,ever=false;const subs=[];
+  const api={get up(){return up},sub(t){subs.push(t);if(up)doSub(t)},pub(t,txt){try{if(up&&ws.readyState===1)ws.send(PK(0x30,[...S(t),...enc.encode(txt)]))}catch(e){}},close(){stop=true;try{ws&&ws.close()}catch(e){}}};
+  function doSub(t){pid=(pid%65000)+1;try{ws.send(PK(0x82,[pid>>8,pid&255,...S(t),0]))}catch(e){}}
+  function parse(){
+    for(;;){
+      if(buf.length<2)return;
+      let m=1,len=0,i=1,b;
+      do{if(i>=buf.length)return;b=buf[i++];len+=(b&127)*m;m*=128}while(b&128);
+      if(buf.length<i+len)return;
+      const h=buf[0],body=buf.slice(i,i+len);buf=buf.slice(i+len);const ty=h>>4;
+      if(ty===2){if(body[1]===0){up=true;ever=true;tries=0;subs.forEach(doSub);clearInterval(ping);ping=setInterval(()=>{try{ws.send(PK(0xC0,[]))}catch(e){}},20000);onUp&&onUp()}else{try{ws.close()}catch(e){}}}
+      else if(ty===3){const tl=(body[0]<<8)|body[1];let o=2+tl;if((h>>1)&3)o+=2;try{onMsg(dec.decode(body.subarray(2,2+tl)),dec.decode(body.subarray(o)))}catch(e){}}
+    }
+  }
+  function open(){
+    if(stop)return;
+    try{ws=new WebSocket(r.u,['mqtt'])}catch(e){fail();return}
+    ws.binaryType='arraybuffer';buf=new Uint8Array(0);
+    const to=setTimeout(()=>{if(!up){try{ws.close()}catch(e){}}},7000);
+    ws.onopen=()=>{let f=2;const pl=[...S(cid)];if(r.user){f|=128;pl.push(...S(r.user))}if(r.pass){f|=64;pl.push(...S(r.pass))}ws.send(PK(0x10,[...S('MQTT'),4,f,0,30,...pl]))};
+    ws.onmessage=e=>{const d=new Uint8Array(e.data),nb=new Uint8Array(buf.length+d.length);nb.set(buf);nb.set(d,buf.length);buf=nb;parse()};
+    ws.onclose=()=>{clearTimeout(to);clearInterval(ping);const was=up;up=false;if(stop)return;if(was||ever)setTimeout(open,1500);else fail()};
+  }
+  function fail(){tries++;if(onFail&&onFail(tries)===false)return;if(!stop)setTimeout(open,Math.min(20000,2000*tries))}
+  open();return api;
+}
 const PEER_OPTS={debug:0,config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:stun.cloudflare.com:3478'},{urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'}].concat(EXTRA_ICE),sdpSemantics:'unified-plan'}};
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let wl=null;
@@ -2710,7 +2755,7 @@ function tvMain(){
     if(G.phase!=='aim'||!curP())return;
     const sp=3.6+6*clamp(power,0,1),a=clamp(ang,-2.6,2.6)*Math.PI/180;
     const h=G.hand;
-    G.ball={x:G.aim.x,y:h.on?Math.max(.05,h.py):.2,z:h.on?Math.max(BR,h.pz):BR,vz:0,vx:Math.sin(a)*sp,vy:Math.cos(a)*sp,hook:clamp(hook,-1,1),gutter:false,gone:false,roll:0,t:0,col:curP().color};
+    G.ball={x:G.aim.x,y:h.on?clamp(h.py,-2.6,1):.2,z:h.on?Math.max(BR,h.pz):BR,vz:0,vx:Math.sin(a)*sp,vy:Math.cos(a)*sp,hook:clamp(hook,-1,1),gutter:false,gone:false,roll:0,t:0,col:curP().color};
     h.on=false;curP().lastX=G.aim.x;
     G.before=G.pins.filter(p=>!p.down&&!p.gone).length;
     G.phase='roll';G.settle=0;$('meter').classList.add('hide');
@@ -2736,7 +2781,7 @@ function tvMain(){
     }else if(ps.fresh)rack();else sweep();
     startAim();
   }
-  function startAim(){G.phase='aim';G.ball=null;const Pl=curP();G.aim={x:Pl.lastX||0,ang:0};G.hand={on:false,hold:false,x:G.aim.x,tx:G.aim.x,tf:1,tv:0,py:.45,pz:.95};renderBoard();renderTurn();broadcast()}
+  function startAim(){G.phase='aim';G.ball=null;const Pl=curP();G.aim={x:Pl.lastX||0,ang:0};G.hand={on:false,hold:false,ts:0,ay:-2.4,x:G.aim.x,tx:G.aim.x,tf:1,tv:0,py:.45,pz:.95};renderBoard();renderTurn();broadcast()}
   function startGame(){
     if(!G.players.length)return;
     G.players.forEach(p=>{p.rolls=[]});G.cur=0;rack();
@@ -2779,7 +2824,7 @@ function tvMain(){
     if(G.phase==='aim'){
       if(Pl.kb)hint='← → jagah · ↑ ↓ nishana · Space = phenko';
       else if(!Pl.conn)hint='Offline: phone pe link dobara kholo (ya Space dabao)';
-      else hint=G.hand.on?'Phone ghuma ke jagah chuno, button dabake swing karo!':'Phone pe "Ball uthao" dabao';
+      else hint=G.hand.on?'Khade ho jao! Button dabake 2 kadam chalo, haath peeche le jao, phir swing!':'Phone pe calibration/center set karo';
     }
     $('thint').textContent=hint;
     $('meter').classList.toggle('hide',!(G.phase==='aim'&&(Pl.kb||!Pl.conn)));
@@ -2806,23 +2851,42 @@ function tvMain(){
   const findP=c=>G.players.find(p=>p.conn===c)||G.wait.find(p=>p.conn===c);
 
   /* ---- network ---- */
-  let peer,code;
+  let peer,code,key=rnd(4);
   function newCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<5;i++)s+=A[Math.random()*A.length|0];return s}
-  function netErr(t){$('qr').innerHTML='<span class="err">Server se connect nahi hua ('+esc(t||'offline')+'). Internet check karke page refresh karo.</span>'}
+  function netErr(t){showJoin();startRelay();$('lhint').textContent='Direct server nahi mila ('+String(t||'offline')+'), isliye relay se chal raha hai. Thoda delay ho sakta hai.'}
   function openPeer(){
     if(typeof Peer==='undefined'){netErr('library');return}
     code=newCode();
     try{peer=new Peer(PREFIX+code,PEER_OPTS)}catch(e){netErr('webrtc');return}
-    peer.on('open',showJoin);
+    peer.on('open',()=>{showJoin();startRelay()});
     peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();openPeer()}else if(['network','server-error','socket-error','socket-closed','browser-incompatible'].includes(e.type)&&!peer.open)netErr(e.type)});
     peer.on('disconnected',()=>{setTimeout(()=>{try{peer.reconnect()}catch(e){}},1500)});
     peer.on('connection',conn=>{
       conn.on('data',m=>onMsg(conn,m));
-      conn.on('close',()=>{const wi=G.wait.findIndex(p=>p.conn===conn);if(wi>=0){G.wait.splice(wi,1);return}const Pl=G.players.find(p=>p.conn===conn);if(!Pl)return;if(G.phase==='lobby'){G.players.splice(G.players.indexOf(Pl),1);renderLobby();broadcast();return}Pl.conn=null;Pl.away=true;renderLobby();renderBoard();renderTurn()});
+      conn.on('close',()=>connClosed(conn));
     });
   }
+  function connClosed(conn){const wi=G.wait.findIndex(p=>p.conn===conn);if(wi>=0){G.wait.splice(wi,1);return}const Pl=G.players.find(p=>p.conn===conn);if(!Pl)return;if(G.phase==='lobby'){G.players.splice(G.players.indexOf(Pl),1);renderLobby();broadcast();return}Pl.conn=null;Pl.away=true;renderLobby();renderBoard();renderTurn()}
+  /* TV always listens on the relay too, so a phone whose direct link fails can still join */
+  let relayOn=false;const rconns={};
+  function startRelay(){
+    if(relayOn)return;relayOn=true;const base=topicBase(code,key);
+    RELAYS.forEach((r,ri)=>{
+      const cli=mqttClient(r,'tv-'+code+'-'+ri+'-'+rnd(5),(t,txt)=>{
+        let d;try{d=JSON.parse(txt)}catch(e){return}
+        if(!d||typeof d.from!=='string'||!d.m||typeof d.m!=='object')return;
+        const from=d.from.slice(0,20),id=ri+':'+from;let c=rconns[id];
+        if(!c||!c.open)c=rconns[id]={open:true,relay:true,last:0,send(m){cli.pub(base+'/p/'+from,JSON.stringify(m))},close(){this.open=false}};
+        c.last=Date.now();
+        if(d.m.t==='bye'){c.open=false;connClosed(c);return}
+        if(d.m.t!=='ping')onMsg(c,d.m);
+      });
+      cli.sub(base+'/tv');
+    });
+    setInterval(()=>{const n=Date.now();for(const id in rconns){const c=rconns[id];if(c.open&&n-c.last>15000){c.open=false;connClosed(c)}}},3000);
+  }
   function showJoin(){
-    const url=location.origin+location.pathname+'?join='+code;
+    const url=location.origin+location.pathname+'?join='+code+'&k='+key;
     try{const qr=qrcode(0,'M');qr.addData(url);qr.make();$('qr').innerHTML='<img alt="Join QR" src="'+qr.createDataURL(10,2)+'">'}catch(e){$('qr').textContent=url}
     $('code').textContent=code;$('jurl').textContent=url;$('code2').textContent=code;
     const im=$('qr').querySelector('img');$('qr2').innerHTML=im?'<img alt="Join QR" src="'+im.src+'">':'';
@@ -2864,7 +2928,7 @@ function tvMain(){
     else if(m.t==='start'&&G.phase==='lobby'&&Pl===host()&&allReady())startGame();
     else if(m.t==='again'&&G.phase==='over'&&G.players.includes(Pl))backToLobby();
     else if(m.t==='aim'&&mine)G.aim.ang=clamp(+m.ang||0,-2.6,2.6);
-    else if(m.t==='hand'&&mine){const h=G.hand,first=!h.on;h.on=true;h.tx=clamp(+m.x||0,-.5,.5);h.hold=!!m.h;h.tf=clamp(+m.f,-1,1)||0;h.tv=clamp(+m.v,-1,1)||0;G.aim.ang=0;if(first)renderTurn()}
+    else if(m.t==='hand'&&mine){const h=G.hand,first=!h.on;h.on=true;h.tx=clamp(+m.x||0,-.5,.5);h.hold=!!m.h;h.tf=clamp(+m.f,-1,1)||0;h.tv=clamp(+m.v,-1,1)||0;h.ts=h.hold?clamp(m.s|0,0,2):0;G.aim.ang=0;if(first)renderTurn()}
     else if(m.t==='move'&&mine){G.aim.x=clamp(G.aim.x+(m.dx>0?.05:-.05),-.42,.42);Pl.lastX=G.aim.x}
     else if(m.t==='throw'&&mine)throwBall(+m.power||0,+m.hook||0,+m.ang||0);
   }
@@ -2967,7 +3031,7 @@ function tvMain(){
     if(WALLY>near){
       const top=P(0,WALLY,1.25)[1],bot=P(0,WALLY,0)[1];g=ctx.createLinearGradient(0,top,0,bot);g.addColorStop(0,'#6b1c3c');g.addColorStop(1,'#2e0a18');
       VQ(-9,WALLY,9,WALLY,0,1.25,g);
-      const tp=P(0,WALLY,.62);ctx.font=`800 ${Math.round(.21*tp[2])}px 'Baloo 2',system-ui,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffb627';ctx.fillText('DHAASU BOWLING',tp[0],tp[1]);
+      const tp=P(0,WALLY,.62);ctx.font=`800 ${Math.round(.21*tp[2])}px 'Baloo 2',system-ui,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffb627';ctx.fillText('JALDI BALL PHEK!',tp[0],tp[1]);
       for(const off of[-LP,LP]){const q=P(off,WALLY,.62);ctx.font=`700 ${Math.round(.12*q[2])}px 'Baloo 2',system-ui,sans-serif`;ctx.fillStyle='rgba(255,182,39,.45)';ctx.fillText(off<0?'LANE 1':'LANE 3',q[0],q[1])}
       const LC=['#ffb627','#ff5d8f','#2ec4b6','#fff4e6'];
       for(let i=0;i<=44;i++){const x=-4.4+i*.2,z=1.12-.16*(1-(x/4.4)**2),p=P(x,WALLY-.01,z),r=Math.max(1.5,.022*p[2]),on=.55+.45*Math.sin(G.t*3+i*1.7);ctx.fillStyle=LC[i%4];ctx.globalAlpha=.18*on;ctx.beginPath();ctx.arc(p[0],p[1],r*3.2,0,7);ctx.fill();ctx.globalAlpha=.6+.4*on;ctx.beginPath();ctx.arc(p[0],p[1],r,0,7);ctx.fill()}
@@ -3000,11 +3064,12 @@ function tvMain(){
     }else if(G.phase==='after'){step(dt);G.afterT-=dt;if(G.afterT<=0)nextTurn()}
     let ty=-4,tx=0,k=2.5;
     if(G.phase==='lobby'||G.phase==='over'){ty=8.5+Math.sin(G.t*.22)*4.5;tx=Math.sin(G.t*.13)*.35;k=1.5}
-    else if(G.ball&&(G.phase==='roll'||G.phase==='after')){ty=clamp(G.ball.y-4.6,-2.6,12.4);tx=clamp(G.ball.x,-.5,.5)*.3;k=G.phase==='roll'?5:2.5}
+    else if(G.ball&&(G.phase==='roll'||G.phase==='after')){ty=clamp(G.ball.y-4.6,-5.2,12.4);tx=clamp(G.ball.x,-.5,.5)*.3;k=G.phase==='roll'?5:2.5}
     else if(G.phase==='aim'){
       ty=-2.6;tx=G.aim.x*.3;const h=G.hand;
       if(h.on){const k=Math.min(1,dt*20);h.x+=(h.tx-h.x)*k;G.aim.x=h.x;
-        const py=clamp(-.35+.8*h.tf,-1.3,.7),pz=clamp(.95+.8*h.tv,BR+.02,1.1);h.py+=(py-h.py)*k;h.pz+=(pz-h.pz)*k}
+        h.ay+=((-2.4+1.2*h.ts)-h.ay)*Math.min(1,dt*3);ty=h.ay-2.6;
+        const py=h.ay+clamp(-.35+.8*h.tf,-1.3,.7),pz=clamp(.95+.8*h.tv,BR+.02,1.1);h.py+=(py-h.py)*k;h.pz+=(pz-h.pz)*k}
     }
     camY+=(ty-camY)*Math.min(1,dt*k);camX+=(tx-camX)*Math.min(1,dt*3);
     draw();
@@ -3032,7 +3097,9 @@ function phoneMain(code){
   let ori=null,relA=0,absA=null,hOff=0,hOffInit=false,M=null,gotMot=false,lastT=0,noSensor=false;
   const wrap=d=>((d+540)%360)-180;
   let cal=null,sw=0,swMin=0,swMax=0,samples=[],holding=false,holdT=0,x0=0,swF=null,swR=null,pose={x:0,f:1,v:0};
+  let steps=0,lastStep=0,armed=0,aUp=0,backOK=false;const NEED_STEPS=2;
   const note=t=>{$('pfb').textContent=t};
+  const KEY=(Q.get('k')||'').replace(/[^a-z0-9]/gi,'').slice(0,8);let relay=null,viaRelay=false,tick=0;
   const tx=m=>{try{if(conn&&conn.open)conn.send(m)}catch(e){}};
   const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
   function showCal(on){$('calbox').classList.toggle('hide',!on);$('holdbox').classList.toggle('hide',on)}
@@ -3072,6 +3139,19 @@ function phoneMain(code){
     const sr=dot(ww,Rt),rr=dot(ww,yw);
     if(holding){sw=clamp(sw+sr*dt,-200,200);swMin=Math.min(swMin,sw);swMax=Math.max(swMax,sw)}
     const a=e.acceleration;
+    /* step detector: body bounce while walking = vertical acceleration going down then up.
+       Ignored while the arm is swinging fast, so only real kadam count. */
+    let au=null;
+    if(a&&a.x!=null)au=M.X[2]*a.x+M.Y[2]*(a.y||0)+M.Z[2]*(a.z||0);
+    else{const g=e.accelerationIncludingGravity;if(g&&g.x!=null)au=Math.abs(M.X[2]*g.x+M.Y[2]*(g.y||0)+M.Z[2]*(g.z||0))-9.81}
+    if(au!=null){
+      aUp+=(au-aUp)*.35;
+      if(holding&&Math.hypot(wx,wy,wz)<220){
+        if(aUp<-1)armed=1;
+        if(armed&&aUp>1&&now-lastStep>280){steps++;lastStep=now;armed=0;if(steps<=NEED_STEPS)buzz(25)}
+      }
+    }
+    if(holding&&pose.f<-.15)backOK=true;
     samples.push({t:now,sr,rr,lat:dot(yw,Rt),fwd:pose.f,mag:Math.hypot(wx,wy,wz),ac:a&&a.x!=null?Math.hypot(a.x,a.y||0,a.z||0):0});
     if(samples.length>400)samples.shift();
   }
@@ -3103,14 +3183,16 @@ function phoneMain(code){
 
   /* ---------- swing (shared by practice + real throw) ---------- */
   function holdStart(e,btn){
-    e.preventDefault();holding=true;holdT=performance.now();sw=swMin=swMax=0;x0=pose.x;
+    e.preventDefault();holding=true;holdT=performance.now();sw=swMin=swMax=0;x0=pose.x;steps=0;lastStep=0;armed=0;backOK=false;note('');if(W.on){$('wnote').textContent=''}
     const yw=M?M.Y:cal.f;let F=[yw[0],yw[1],0];
     if(Math.hypot(F[0],F[1])<.3)F=cal.f;swF=norm(F);swR=cross(swF,cal.u);
     btn.classList.add('hold');try{btn.setPointerCapture(e.pointerId)}catch(_){}
   }
   function evalSwing(){
     const now=performance.now();swF=null;
-    if(now-holdT<250){sw=0;return{err:'Button dabake rakho, phir swing karke chhodo'}}
+    if(now-holdT<250){sw=0;return{err:'Button dabake rakho, chal ke swing karo, phir chhodo'}}
+    if(steps<NEED_STEPS){sw=0;return{err:'Kadam nahi chale ('+steps+'/'+NEED_STEPS+'). Button dabake 2-3 kadam aage chalo, saath mein haath peeche le jaake swing karo.'}}
+    if(!backOK){sw=0;return{err:'Haath poora peeche nahi gaya. Ball ko peeche tak le jao, phir aage swing karo.'}}
     const w=samples.filter(m=>now-m.t<600);
     const maxSw=Math.max(0,...w.map(m=>Math.abs(m.sr))),maxMag=Math.max(0,...w.map(m=>m.mag)),maxAc=Math.max(0,...w.map(m=>m.ac));
     const p=Math.max((maxSw-80)/380,(maxMag-90)/480,(maxAc-4)/26);
@@ -3131,7 +3213,7 @@ function phoneMain(code){
     {n:'Upar',t:'Ab haath UPAR uthao, phone ka upar wala hissa aasmaan ki taraf jaye.',x:0,v:.62,ok:p=>p.v>=.45},
     {n:'Neeche',t:'Ab haath NEECHE latkao, jaise ball pakad ke khade ho.',x:0,v:-.75,ok:p=>p.v<=-.6},
     {n:'Center',t:'Wapas TV ki taraf seedha point karo, dot beech ke ghere mein lao.',x:0,v:0,ok:p=>Math.abs(p.x)<.12&&Math.abs(p.v)<.25},
-    {n:'Practice swing',t:'Practice swing: bada button dabake rakho, haath peeche le jao, aage swing karo aur button chhod do. Ball nahi jayegi, sirf practice hai.',swing:1}
+    {n:'Practice throw',t:'Asli bowling jaisa: khade ho jao. Button dabake rakho, 2-3 kadam aage chalo, saath mein haath peeche le jao, aage swing karke button chhodo. Ball nahi jayegi, sirf practice hai.',swing:1}
   ];
   const W={on:false,i:0,hold:0,t0:0,busy:false,tick:0};
   $('wdots').innerHTML=STEPS.map(()=>'<i></i>').join('');
@@ -3143,7 +3225,7 @@ function phoneMain(code){
     $('wtext').textContent=st.t;
     if(!noSensor){$('wnote').textContent='';$('wnote').style.color=''}
     [...$('wdots').children].forEach((d,k)=>d.className=k<W.i?'done':k===W.i?'on':'');
-    $('wbtn').classList.toggle('hide',!st.btn);$('ptb').classList.toggle('hide',!st.swing);$('cbox').classList.toggle('hide',!!st.swing);
+    $('wbtn').classList.toggle('hide',!st.btn);$('ptb').classList.toggle('hide',!st.swing);$('pchk').classList.toggle('hide',!st.swing);$('cbox').classList.toggle('hide',!!st.swing);
     const tg=$('ctarget');tg.classList.remove('hit');
     if(st.x!=null){tg.classList.remove('hide');place(tg,st.x,st.v)}else tg.classList.add('hide');
     tx({t:'cal',step:W.i,x:+pose.x.toFixed(2),v:+pose.v.toFixed(2)});
@@ -3162,7 +3244,7 @@ function phoneMain(code){
       if(st.ok(pose)){W.hold+=50;if(W.hold>=600)wizPass()}else W.hold=0;
       if(performance.now()-W.t0>15000&&!noSensor)$('wnote').textContent='Mushkil ho raha hai? Upar "Dobara shuru" dabao aur phone TV ki taraf rakh ke Center set karo.';
     }
-    if(++W.tick%2===0)tx({t:'cal',step:W.i,x:+pose.x.toFixed(2),v:+pose.v.toFixed(2)});
+    if(++W.tick%(viaRelay?6:2)===0)tx({t:'cal',step:W.i,x:+pose.x.toFixed(2),v:+pose.v.toFixed(2)});
   },50);
   const ptb=$('ptb');
   ptb.addEventListener('pointerdown',e=>{if(!W.on||!cal||W.busy)return;holdStart(e,ptb)});
@@ -3210,20 +3292,45 @@ function phoneMain(code){
   cellWarn();
   function connect(){
     $('pstat').textContent='Server se jud rahe hain... (1/3)';$('pjoinbtn').textContent='Dobara try karo';
-    if(typeof Peer==='undefined'){$('pstat').textContent='Library load nahi hui. Page refresh karo.';return}
-    try{peer&&peer.destroy()}catch(e){}
-    try{peer=new Peer(PEER_OPTS)}catch(e){$('pstat').textContent='Ye browser support nahi karta. Chrome ya Safari use karo.';return}
-    const t0=setTimeout(()=>{if(!peer.open)showJoin('Internet server tak nahi pahunch pa rahe. Internet check karke "Dobara try karo" dabao.')},9000);
-    peer.on('open',()=>{
-      clearTimeout(t0);$('pstat').textContent='TV se direct connection bana rahe hain... (2/3)';
-      conn=peer.connect(PREFIX+code,{serialization:'json',reliable:true});
-      const to=setTimeout(()=>{if(!conn.open){showJoin(NETHELP);try{conn.close()}catch(e){}}},12000);
-      conn.on('iceStateChanged',st=>{if(st==='failed'&&!conn.open){clearTimeout(to);showJoin(NETHELP)}});
-      conn.on('open',()=>{clearTimeout(to);$('pstat').textContent='Jud gaye! (3/3)';conn.send({t:'hi',name,pid,ready:done});showCtl()});
-      conn.on('data',onData);conn.on('close',lost);conn.on('error',lost);
+    try{relay&&relay.close()}catch(e){}relay=null;viaRelay=false;
+    try{peer&&peer.destroy()}catch(e){}peer=null;
+    if(Q.has('forcerelay')||typeof Peer==='undefined'){startRelay('direct band');return}
+    try{peer=new Peer(PEER_OPTS)}catch(e){startRelay('webrtc nahi');return}
+    const me=peer;
+    const t0=setTimeout(()=>{if(peer===me&&!me.open)startRelay('server')},8000);
+    me.on('open',()=>{
+      clearTimeout(t0);if(peer!==me)return;$('pstat').textContent='TV se direct connection bana rahe hain... (2/3)';
+      const c=me.connect(PREFIX+code,{serialization:'json',reliable:true});conn=c;
+      const to=setTimeout(()=>{if(!c.open)startRelay('direct timeout')},7000);
+      c.on('iceStateChanged',st=>{if((st==='failed'||st==='closed')&&!c.open){clearTimeout(to);startRelay('ice '+st)}});
+      c.on('open',()=>{clearTimeout(to);if(viaRelay||relay){try{c.close()}catch(e){}return}$('pstat').textContent='Jud gaye! (3/3)';c.send({t:'hi',name,pid,ready:done});showCtl()});
+      c.on('data',m=>{if(conn===c)onData(m)});c.on('close',()=>{if(conn===c)lost()});c.on('error',()=>{if(conn===c)lost()});
     });
-    peer.on('error',e=>{if(!$('pctl').classList.contains('hide'))lost();else showJoin(e.type==='peer-unavailable'?'TV nahi mila. TV pe game khula hai? Code: '+code:'Connection error ('+e.type+'). Dobara try karo.')});
+    me.on('error',e=>{if(peer!==me)return;if(conn&&conn.open&&!viaRelay)lost();else startRelay(e.type)});
   }
+  /* fallback: messages go through a public relay server instead of a direct link */
+  function startRelay(why){
+    if(relay||viaRelay)return;
+    try{peer&&peer.destroy()}catch(e){}peer=null;
+    $('pstat').textContent='Direct link nahi bana ('+why+'). Server ke through jod rahe hain...';
+    tryBroker(0,why);
+  }
+  function tryBroker(i,why){
+    if(i>=RELAYS.length){relay=null;conn=null;showJoin(NETHELP+' [Tech: '+why+', relay bhi fail]');return}
+    const base=topicBase(code,KEY);let got=false,wt=null;
+    const cli=mqttClient(RELAYS[i],'ph-'+pid+'-'+rnd(4),(t,txt)=>{
+      let m;try{m=JSON.parse(txt)}catch(e){return}
+      if(!got){got=true;clearTimeout(wt);viaRelay=true;$('relaytag').classList.remove('hide');showCtl()}
+      onData(m);
+    },()=>{
+      conn={open:true,relay:true,send(m){cli.pub(base+'/tv',JSON.stringify({from:pid,m}))},close(){this.open=false;cli.close()}};
+      conn.send({t:'hi',name,pid,ready:done});
+      if(!got){clearTimeout(wt);wt=setTimeout(()=>{if(!got){cli.close();if(relay===cli){relay=null;conn=null;tryBroker(i+1,why)}}},6000)}
+    },()=>{if(got)return true;cli.close();if(relay===cli){relay=null;tryBroker(i+1,why)}return false});
+    cli.sub(base+'/p/'+pid);relay=cli;
+  }
+  setInterval(()=>{if(viaRelay&&conn&&conn.open)conn.send({t:'ping'})},4000);
+  addEventListener('pagehide',()=>{if(viaRelay&&conn&&conn.open)conn.send({t:'bye'})});
   $('pjoinbtn').onclick=async()=>{name=($('pname').value||'').trim().slice(0,14)||'Player';store.set('db_name',name);await askSensors();connect();wake()};
   $('relink').onclick=()=>{$('lost').classList.add('hide');showJoin();connect()};
   $('pstart').onclick=()=>tx({t:'start'});
@@ -3267,10 +3374,17 @@ function phoneMain(code){
   /* ---------- real throw ---------- */
   $('calbtn').onclick=()=>{if(calibrate()){showCal(false);note('Center set. Phone ghuma ke jagah chuno, phir swing.')}};
   $('recal').onclick=()=>{showCal(true);note('Phone TV ki taraf seedha karke Center set dabao')};
+  function paintChk(el){
+    const sp=el.querySelector('[data-k=s]'),bp=el.querySelector('[data-k=b]'),n=Math.min(steps,NEED_STEPS);
+    sp.textContent='Kadam '+n+'/'+NEED_STEPS+(n>=NEED_STEPS?' ✓':'');sp.classList.toggle('ok',n>=NEED_STEPS);
+    bp.textContent='Haath peeche'+(backOK?' ✓':'');bp.classList.toggle('ok',backOK);
+  }
   setInterval(()=>{
+    if(holding){paintChk($('tchk'));paintChk($('pchk'))}
     $('aimdot').style.left=`calc(${50+clamp(pose.x/.42,-1,1)*50}% - 14px)`;
     const m=$('swmeter').firstElementChild,v=clamp(sw/120,-1,1);m.style.left=(v<0?50+v*50:50)+'%';m.style.width=Math.abs(v)*50+'%';
-    if(S.aiming&&!S.paused&&cal)tx({t:'hand',x:+pose.x.toFixed(3),f:+pose.f.toFixed(3),v:+pose.v.toFixed(3),h:holding?1:0});
+    tick++;
+    if(S.aiming&&!S.paused&&cal&&(!viaRelay||tick%3===0))tx({t:'hand',x:+pose.x.toFixed(3),f:+pose.f.toFixed(3),v:+pose.v.toFixed(3),h:holding?1:0,s:holding?Math.min(steps,NEED_STEPS):0});
   },33);
   const tb=$('tb');
   tb.addEventListener('pointerdown',e=>{if(!S.aiming||S.paused||!cal)return;holdStart(e,tb)});
