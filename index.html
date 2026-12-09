@@ -231,7 +231,6 @@ body.hostpad #ph{padding-left:76px}
       <p id="wtext" class="wtext"></p>
       <div class="cbox" id="cbox"><span class="cl l">Left</span><span class="cl r">Right</span><span class="cl u">Upar</span><span class="cl d">Neeche</span><div id="ctarget"></div><div id="cdot"></div></div>
       <button id="wbtn" class="btn bigc hide">Center set karo</button>
-      <div class="tchk hide" id="pchk"><span data-k="b">Haath peeche</span></div>
       <button id="ptb" class="tbtn hide">Dabake rakho<br>Swing karo<br>Chhodo</button>
       <p id="wnote" class="wnote" role="status"></p>
     </div>
@@ -249,9 +248,8 @@ body.hostpad #ph{padding-left:76px}
         <p class="small c">Ball haath mein hai. Phone jaise hilaoge, TV pe ball waise hi hilegi</p>
         <div class="aimtrack"><div id="aimdot"></div></div>
         <div id="swmeter"><i></i></div>
-        <div class="tchk" id="tchk"><span data-k="b">Haath peeche</span></div>
         <button id="tb" class="tbtn">Dabake rakho<br>Swing karo<br>Chhodo</button>
-        <p class="small c">Button dabake haath poora peeche le jao, phir aage swing karke chhodo. Sirf button chhodna hai, phone nahi! <button id="recal" class="lnk">Center theek nahi? Reset</button></p>
+        <p class="small c">Sirf button chhodna hai, phone nahi! <button id="recal" class="lnk">Center theek nahi? Reset</button></p>
       </div>
     </div>
     <div id="pfb" role="status"></div>
@@ -2824,7 +2822,7 @@ function tvMain(){
     if(G.phase==='aim'){
       if(Pl.kb)hint='← → jagah · ↑ ↓ nishana · Space = phenko';
       else if(!Pl.conn)hint='Offline: phone pe link dobara kholo (ya Space dabao)';
-      else hint=G.hand.on?'Button dabake haath peeche le jao, phir aage swing!':'Phone pe calibration/center set karo';
+      else hint=G.hand.on?'Phone ghuma ke jagah chuno, button dabake swing karo!':'Phone pe calibration/center set karo';
     }
     $('thint').textContent=hint;
     $('meter').classList.toggle('hide',!(G.phase==='aim'&&(Pl.kb||!Pl.conn)));
@@ -3189,8 +3187,7 @@ function phoneMain(code){
   }
   function evalSwing(){
     const now=performance.now();swF=null;
-    if(now-holdT<250){sw=0;return{err:'Button dabake rakho, haath peeche le jaake swing karo, phir chhodo'}}
-    if(!backOK){sw=0;return{err:'Haath poora peeche nahi gaya. Ball ko peeche tak le jao, phir aage swing karo.'}}
+    if(now-holdT<250){sw=0;return{err:'Button dabake rakho, phir swing karke chhodo'}}
     const w=samples.filter(m=>now-m.t<600);
     const maxSw=Math.max(0,...w.map(m=>Math.abs(m.sr))),maxMag=Math.max(0,...w.map(m=>m.mag)),maxAc=Math.max(0,...w.map(m=>m.ac));
     const p=Math.max((maxSw-80)/380,(maxMag-90)/480,(maxAc-4)/26);
@@ -3211,7 +3208,7 @@ function phoneMain(code){
     {n:'Upar',t:'Ab haath UPAR uthao, phone ka upar wala hissa aasmaan ki taraf jaye.',x:0,v:.62,ok:p=>p.v>=.45},
     {n:'Neeche',t:'Ab haath NEECHE latkao, jaise ball pakad ke khade ho.',x:0,v:-.75,ok:p=>p.v<=-.6},
     {n:'Center',t:'Wapas TV ki taraf seedha point karo, dot beech ke ghere mein lao.',x:0,v:0,ok:p=>Math.abs(p.x)<.12&&Math.abs(p.v)<.25},
-    {n:'Practice throw',t:'Practice: button dabake rakho, haath poora peeche le jao, phir aage swing karke button chhodo. Ball nahi jayegi, sirf practice hai.',swing:1}
+    {n:'Practice swing',t:'Practice swing: bada button dabake rakho, haath peeche le jao, aage swing karo aur button chhod do. Ball nahi jayegi, sirf practice hai.',swing:1}
   ];
   const W={on:false,i:0,hold:0,t0:0,busy:false,tick:0};
   $('wdots').innerHTML=STEPS.map(()=>'<i></i>').join('');
@@ -3223,7 +3220,7 @@ function phoneMain(code){
     $('wtext').textContent=st.t;
     if(!noSensor){$('wnote').textContent='';$('wnote').style.color=''}
     [...$('wdots').children].forEach((d,k)=>d.className=k<W.i?'done':k===W.i?'on':'');
-    $('wbtn').classList.toggle('hide',!st.btn);$('ptb').classList.toggle('hide',!st.swing);$('pchk').classList.toggle('hide',!st.swing);$('cbox').classList.toggle('hide',!!st.swing);
+    $('wbtn').classList.toggle('hide',!st.btn);$('ptb').classList.toggle('hide',!st.swing);$('cbox').classList.toggle('hide',!!st.swing);
     const tg=$('ctarget');tg.classList.remove('hit');
     if(st.x!=null){tg.classList.remove('hide');place(tg,st.x,st.v)}else tg.classList.add('hide');
     tx({t:'cal',step:W.i,x:+pose.x.toFixed(2),v:+pose.v.toFixed(2)});
@@ -3377,7 +3374,6 @@ function phoneMain(code){
     bp.textContent='Haath peeche'+(backOK?' ✓':'');bp.classList.toggle('ok',backOK);
   }
   setInterval(()=>{
-    if(holding){paintChk($('tchk'));paintChk($('pchk'))}
     $('aimdot').style.left=`calc(${50+clamp(pose.x/.42,-1,1)*50}% - 14px)`;
     const m=$('swmeter').firstElementChild,v=clamp(sw/120,-1,1);m.style.left=(v<0?50+v*50:50)+'%';m.style.width=Math.abs(v)*50+'%';
     tick++;
