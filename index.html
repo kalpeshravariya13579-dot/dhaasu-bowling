@@ -2867,13 +2867,50 @@ function tvMain(){
     renderBoard();renderTurn();broadcast();
   }
   function nextTurn(){
-    const ps=pos(curP().rolls);
+    const ps=pos(curP().rolls);let next=G.cur,full;
     if(ps.done||ps.ball===0){
       if(G.players.every(p=>pos(p.rolls).done)){gameOver();return}
       let k=G.cur;for(let s=0;s<G.players.length;s++){k=(k+1)%G.players.length;if(!pos(G.players[k].rolls).done)break}
-      G.cur=k;rack();
-    }else if(ps.fresh)rack();else sweep();
-    startAim();
+      next=k;full=true;
+    }else full=!!ps.fresh;
+    startReset(full,next);
+  }
+  /* ---- pinsetter: sweep bar comes down, deck lifts standing pins, bar sweeps fallen pins into the pit,
+          deck puts the pins back (or a fresh set), everything goes up again ---- */
+  const DECK_UP=1.45,DECK_GRAB=PIN_H+.015,DECK_HOLD=.66,BAR_UP=.95,BAR_DOWN=.015,BAR_Y=HEAD-.5;
+  const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
+  function startReset(full,next){
+    G.phase='reset';G.ball=null;sfx.stop();
+    const keep=full?[]:G.pins.filter(p=>!p.down&&!p.gone);
+    keep.forEach(p=>{p.held=true;p.x=SPOTS[p.i][0];p.y=SPOTS[p.i][1];p.lz=0});
+    const T=[];let t=0;const seg=(k,d)=>{T.push([k,t,t+d]);t+=d};
+    seg('drop',.45);if(!full){seg('grab',.5);seg('lift',.4)}seg('sweep',.85);seg('back',.5);seg('set',.65);seg('rel',.12);seg('up',.5);
+    G.rs={t:0,full,next,keep,T,end:t,by:BAR_Y,bz:BAR_UP,D:DECK_UP,clank:{}};
+    renderTurn();broadcast();
+  }
+  function resetStep(dt){
+    const r=G.rs;r.t+=dt;const now=r.t,f=k=>{const s=r.T.find(x=>x[0]===k);return s?ease((now-s[1])/(s[2]-s[1])):0},on=k=>{const s=r.T.find(x=>x[0]===k);return s&&now>=s[1]&&now<s[2]},once=(k,fn)=>{if(on(k)&&!r.clank[k]){r.clank[k]=1;fn()}};
+    r.bz=BAR_UP+(BAR_DOWN-BAR_UP)*f('drop')+(BAR_UP-BAR_DOWN)*f('up');
+    r.by=BAR_Y+(PITY+.12-BAR_Y)*f('sweep')-(PITY+.12-BAR_Y)*f('back');
+    if(r.full){r.D=DECK_UP+(DECK_GRAB-DECK_UP)*f('set')+(DECK_UP-DECK_GRAB)*f('up')}
+    else r.D=DECK_UP+(DECK_GRAB-DECK_UP)*f('grab')+(DECK_HOLD-DECK_GRAB)*f('lift')+(DECK_GRAB-DECK_HOLD)*f('set')+(DECK_UP-DECK_GRAB)*f('up');
+    once('drop',()=>sfx.hit(2,true));
+    once('sweep',()=>{if(r.full)G.pins.forEach(p=>{p.held=false})});
+    once('set',()=>{if(r.full){rack();G.pins.forEach(p=>{p.held=true})}});
+    once('rel',()=>{sfx.hit(3,true)});
+    /* pins held by the deck hang from its underside */
+    for(const p of G.pins){
+      if(p.held){const g=r.T.find(x=>x[0]==='grab');p.lz=g&&now<g[2]?0:Math.max(0,r.D-DECK_GRAB);if(now>=r.T.find(x=>x[0]==='rel')[1]&&r.D<=DECK_GRAB+.001){p.held=false;p.lz=0}continue}
+      if(p.gone)continue;
+      if(on('sweep')){if(p.y<r.by+.1&&Math.abs(p.x)<LW+GW+.05){if(!p.down){p.down=true;p.ang=0}p.y=r.by+.1;p.tip=Math.min(1,p.tip+dt*6)}if(p.y>PITY){p.gone=true}}
+    }
+    if(on('sweep')){const n=G.pins.filter(p=>!p.held&&!p.gone&&p.y>PITY-.05).length;if(n&&Math.random()<.15)sfx.far(2)}
+    if(now>=r.end){
+      G.pins=G.pins.filter(p=>!p.gone&&!p.down);G.pins.forEach(p=>{p.held=false;p.lz=0;p.vx=p.vy=0});
+      if(G.pins.length===0)rack();
+      if(r.next!==G.cur){G.cur=r.next}
+      startAim();
+    }
   }
   function startAim(){G.phase='aim';G.ball=null;G.aimT=0;G.slowDone=false;const Pl=curP();G.aim={x:Pl.lastX||0,ang:0};G.hand={on:false,hold:false,ts:0,ay:0,x:G.aim.x,tx:G.aim.x,tf:1,tv:0,py:.45,pz:.95};renderBoard();renderTurn();broadcast()}
   function startGame(){
@@ -2988,7 +3025,7 @@ function tvMain(){
   }
   const send=(c,m)=>{try{if(c&&c.open)c.send(m)}catch(e){}};
   function broadcast(){
-    G.players.forEach((Pl,i)=>{if(!Pl.conn)return;const ps=pos(Pl.rolls),live=G.phase==='aim'||G.phase==='roll'||G.phase==='after';
+    G.players.forEach((Pl,i)=>{if(!Pl.conn)return;const ps=pos(Pl.rolls),live=G.phase==='aim'||G.phase==='roll'||G.phase==='after'||G.phase==='reset';
       send(Pl.conn,{t:'state',phase:G.phase,name:Pl.name,color:Pl.color,host:Pl===host(),turn:live&&i===G.cur,aiming:G.phase==='aim'&&i===G.cur,cur:curP()?curP().name:'',frame:Math.min(10,ps.frame+1),ball:ps.ball+1,score:total(Pl),players:G.players.length,paused:G.paused,qr:G.qr,ready:!!Pl.ready,allReady:allReady(),readyCount:G.players.filter(p=>p.ready).length})});
     G.wait.forEach(Pl=>send(Pl.conn,{t:'state',phase:'wait',name:Pl.name,color:Pl.color,ready:!!Pl.ready,over:G.phase==='over',players:G.players.length}));
   }
@@ -3016,7 +3053,7 @@ function tvMain(){
       renderLobby();renderBoard();renderTurn();broadcast();wake();return;
     }
     const Pl=findP(conn);if(!Pl)return;
-    const mine=G.phase==='aim'&&!G.paused&&curP()===Pl,live=G.phase==='aim'||G.phase==='roll'||G.phase==='after';
+    const mine=G.phase==='aim'&&!G.paused&&curP()===Pl,live=G.phase==='aim'||G.phase==='roll'||G.phase==='after'||G.phase==='reset';
     if(m.t==='menu'&&Pl===host()){if(m.a==='pause'&&live)setPause(true);else if(m.a==='resume')setPause(false);else if(m.a==='qr'&&G.phase!=='lobby')setQR(!G.qr);else if(m.a==='lobby'&&G.phase!=='lobby')backToLobby();return}
     if(m.t==='cal'){Pl.cstep=clamp(m.step|0,0,CSTEPS.length-1);Pl.px=clamp(+m.x||0,-.6,.6);Pl.pv=clamp(+m.v||0,-1,1);if(G.phase==='lobby')updCard(Pl)}
     else if(m.t==='ready'||m.t==='unready'){Pl.ready=m.t==='ready';if(Pl.ready)Pl.cstep=CSTEPS.length-1;if(G.phase==='lobby')renderLobby();broadcast()}
@@ -3035,7 +3072,7 @@ function tvMain(){
       else if(k==='Enter'&&allReady())startGame();
       return;
     }
-    if((k==='p'||k==='P')&&(G.phase==='aim'||G.phase==='roll'||G.phase==='after')){setPause(!G.paused);return}
+    if((k==='p'||k==='P')&&(G.phase==='aim'||G.phase==='roll'||G.phase==='after'||G.phase==='reset')){setPause(!G.paused);return}
     if(G.phase==='over'){if(k==='Enter')backToLobby();return}
     if(G.paused)return;
     if(G.phase!=='aim')return;
@@ -3059,7 +3096,7 @@ function tvMain(){
     ctx.closePath();
   }
   function drawPin(p,dim,mir){
-    const th=p.tip*Math.PI/2*.96,dx=Math.sin(p.ang),dy=Math.cos(p.ang),bz=p.tip*.055,zs=mir?-1:1;
+    const th=p.tip*Math.PI/2*.96,dx=Math.sin(p.ang),dy=Math.cos(p.ang),bz=p.tip*.055+(p.lz||0),zs=mir?-1:1;
     const b=P(p.x,p.y,zs*bz),t=P(p.x+dx*Math.sin(th)*PIN_H,p.y+dy*Math.sin(th)*PIN_H,zs*(bz+Math.cos(th)*PIN_H));
     const vx=t[0]-b[0],vy=t[1]-b[1],len=Math.hypot(vx,vy);if(len<1.5)return;
     const R=.0605*b[2];
@@ -3091,6 +3128,28 @@ function tvMain(){
     const c=P(b.x,b.y,b.z),r=BR*c[2];ctx.fillStyle='#c4865a';
     ctx.beginPath();ctx.ellipse(c[0]+r*.35,c[1]+r*.55,r*.42,r*.28,-.5,0,7);ctx.fill();
     ctx.fillStyle='#a86a42';ctx.beginPath();ctx.ellipse(c[0]+r*.62,c[1]+r*.2,r*.16,r*.3,.3,0,7);ctx.fill();
+  }
+  function quad(a,b,c,d,fill){ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.lineTo(d[0],d[1]);ctx.closePath();ctx.fillStyle=fill;ctx.fill()}
+  /* pinsetter deck: a dark machine box that comes down over the pins */
+  function drawDeck(){
+    const D=G.rs.D,Hh=.26,y0=HEAD-.3,y1=HEAD+1.05,X=LW+.03,top=D+Hh;
+    if(D>1.42)return;
+    if(top<CH)quad(P(-X,y0,top),P(X,y0,top),P(X,y1,top),P(-X,y1,top),'#2a2f36');else quad(P(-X,y0,D),P(X,y0,D),P(X,y1,D),P(-X,y1,D),'#14171b');
+    const a=P(-X,y0,D),b=P(X,y0,D),c=P(X,y0,top),d=P(-X,y0,top);
+    const g=ctx.createLinearGradient(0,c[1],0,a[1]);g.addColorStop(0,'#59616b');g.addColorStop(.5,'#3a4048');g.addColorStop(1,'#23272d');quad(a,b,c,d,g);
+    const s1=P(-X,y0,D+.02),s2=P(X,y0,D+.02),s3=P(X,y0,D+.05),s4=P(-X,y0,D+.05);quad(s1,s2,s3,s4,'#ffb627');
+    const t=P(0,y0,D+Hh*.62);ctx.font=`800 ${Math.max(9,Math.round(.07*t[2]))}px 'Baloo 2',system-ui,sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='rgba(255,244,230,.8)';ctx.fillText('DHAASU PINSETTER',t[0],t[1]);
+  }
+  /* sweep bar: drops in front of the pins and pushes the fallen ones into the pit */
+  function drawBar(){
+    const r=G.rs,y=r.by,z=r.bz,X=LW+GW-.02,h=.17;
+    const pl=(x)=>quad(P(x-.018,y,z+h),P(x+.018,y,z+h),P(x+.018,y,1.5),P(x-.018,y,1.5),'#4a4f57');
+    pl(-X+.02);pl(X-.02);
+    const a=P(-X,y,z),b=P(X,y,z),c=P(X,y,z+h),d=P(-X,y,z+h);
+    const g=ctx.createLinearGradient(0,d[1],0,a[1]);g.addColorStop(0,'#8a919b');g.addColorStop(.45,'#5b626c');g.addColorStop(1,'#33383f');quad(a,b,c,d,g);
+    ctx.save();ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.lineTo(d[0],d[1]);ctx.closePath();ctx.clip();
+    for(let i=-12;i<12;i++){const x0=i*.09;quad(P(x0,y,z),P(x0+.045,y,z),P(x0+.075,y,z+.05),P(x0+.03,y,z+.05),'rgba(255,182,39,.95)')}
+    ctx.restore();
   }
   function shadow(x,y,rad){const p=P(x,y,0),r=rad*p[2];ctx.fillStyle='rgba(30,8,14,.35)';ctx.beginPath();ctx.ellipse(p[0],p[1],r*1.05,r*.32,0,0,7);ctx.fill()}
   /* neighbour lanes: dummy bowlers playing all the time */
@@ -3159,14 +3218,15 @@ function tvMain(){
     let ball=G.ball&&!G.ball.gone?G.ball:null;
     if(G.phase==='aim'&&curP())ball=G.hand.on?{x:G.hand.x,y:G.hand.py,z:G.hand.pz,roll:G.hand.py*3,col:curP().color,hand:true}:{x:G.aim.x,y:.2,roll:0,col:curP().color,gutter:false};
     if(ball&&ball.y>near)objs.push({y:ball.y,b:ball});
+    if(G.phase==='reset'&&G.rs){objs.push({y:HEAD-.3,deck:1});objs.push({y:G.rs.by,bar:1})}
     objs.sort((a,b)=>b.y-a.y);
     {const y1=Math.max(0,near);if(DECK>y1){const a=P(-LW,y1,0),b=P(LW,y1,0),c=P(LW,DECK,0),d=P(-LW,DECK,0);
       ctx.save();ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.lineTo(d[0],d[1]);ctx.closePath();ctx.clip();
       const lp=P(0,HEAD+.25,0),lr=1.1*lp[2];let lg=ctx.createRadialGradient(lp[0],lp[1],0,lp[0],lp[1],lr);lg.addColorStop(0,'rgba(255,246,225,.35)');lg.addColorStop(1,'rgba(255,246,225,0)');ctx.fillStyle=lg;ctx.fillRect(lp[0]-lr,lp[1]-lr,2*lr,2*lr);
       const sp=ctx.createLinearGradient(P(-.12,y1,0)[0],0,P(.12,y1,0)[0],0);sp.addColorStop(0,'rgba(255,255,255,0)');sp.addColorStop(.5,'rgba(255,255,255,.10)');sp.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=sp;ctx.fillRect(0,0,W,H);
-      ctx.globalAlpha=.2;for(const o of objs){if(o.p)drawPin(o.p,false,true);else drawBall(o.b,true)}ctx.restore()}}
-    for(const o of objs)o.p?(!o.p.down&&shadow(o.p.x,o.p.y,PR)):shadow(o.b.x,o.b.y,BR);
-    for(const o of objs){if(o.p)drawPin(o.p);else{if(o.b.hand)drawArm(o.b);drawBall(o.b);if(o.b.hand)drawFingers(o.b)}}
+      ctx.globalAlpha=.2;for(const o of objs){if(o.deck||o.bar||(o.p&&o.p.lz>.05))continue;if(o.p)drawPin(o.p,false,true);else drawBall(o.b,true)}ctx.restore()}}
+    for(const o of objs){if(o.deck||o.bar)continue;o.p?(!o.p.down&&!o.p.lz&&shadow(o.p.x,o.p.y,PR)):shadow(o.b.x,o.b.y,BR)}
+    for(const o of objs){if(o.deck){drawDeck();continue}if(o.bar){drawBar();continue}if(o.p)drawPin(o.p);else{if(o.b.hand)drawArm(o.b);drawBall(o.b);if(o.b.hand)drawFingers(o.b)}}
     // vignette
     g=ctx.createRadialGradient(W/2,H*.55,H*.35,W/2,H*.55,H*1.05);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(10,0,5,.55)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   }
@@ -3185,8 +3245,10 @@ function tvMain(){
       if(G.settle>.6||b.t>9)endRoll();
       if((miniT+=dt)>.15){miniT=0;renderMini()}
     }else if(G.phase==='after'){step(dt);G.afterT-=dt;if(G.afterT<=0)nextTurn()}
+    else if(G.phase==='reset')resetStep(dt);
     let ty=-4,tx=0,k=2.5;
     if(G.phase==='lobby'||G.phase==='over'){ty=8.5+Math.sin(G.t*.22)*4.5;tx=Math.sin(G.t*.13)*.35;k=1.5}
+    else if(G.phase==='reset'){ty=12.4;tx=0;k=2.5}
     else if(G.ball&&(G.phase==='roll'||G.phase==='after')){ty=clamp(G.ball.y-4.6,-5.2,12.4);tx=clamp(G.ball.x,-.5,.5)*.3;k=G.phase==='roll'?5:2.5}
     else if(G.phase==='aim'){
       ty=-2.6;tx=G.aim.x*.3;const h=G.hand;
@@ -3399,6 +3461,7 @@ function phoneMain(code){
     else if(m.phase==='over'){st='Game khatam!';sub='Tumhara score: '+m.score}
     else if(m.paused){st='Game ruka hua hai';sub=m.host?'Left menu mein Resume dabao':'Host resume karega'}
     else if(m.aiming){st='Tumhari baari!';sub='Frame '+m.frame+' · Ball '+m.ball+' · Score '+m.score}
+    else if(m.phase==='reset'){st='Pins set ho rahe hain...';sub=m.turn?'Score '+m.score:'Tumhara score: '+m.score}
     else if(m.turn){st='Ball ja rahi hai...';sub='Score '+m.score}
     else{st=String(m.cur)+' khel raha hai';sub='Tumhara score: '+m.score}
     $('pstatus').textContent=st;$('psub').textContent=sub;
@@ -3477,7 +3540,7 @@ function phoneMain(code){
   /* ---------- host menu (first player only) ---------- */
   let confirmT=0;
   function renderRail(){
-    const h=!!S.host&&S.phase!=='lobby'&&S.phase!=='wait',live=S.phase==='aim'||S.phase==='roll'||S.phase==='after';
+    const h=!!S.host&&S.phase!=='lobby'&&S.phase!=='wait',live=S.phase==='aim'||S.phase==='roll'||S.phase==='after'||S.phase==='reset';
     $('hrail').classList.toggle('hide',!h);document.body.classList.toggle('hostpad',h);
     $('hPause').disabled=!live;$('hPause').querySelector('span').textContent=S.paused?'Resume':'Pause';
     $('hPause').querySelector('.ip').classList.toggle('hide',!!S.paused);$('hPause').querySelector('.ir').classList.toggle('hide',!S.paused);
