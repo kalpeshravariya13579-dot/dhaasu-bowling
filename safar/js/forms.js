@@ -1,0 +1,201 @@
+/* Safar — place & expense forms */
+function parseAmt(s) {
+  s = String(s ?? '').toLowerCase().replace(/[,\s₹$₫€£]/g, ''); if (!s) return 0;
+  let mult = 1;
+  if (/(k)$/.test(s)) { mult = 1e3; s = s.slice(0, -1); } else if (/(m)$/.test(s)) { mult = 1e6; s = s.slice(0, -1); } else if (/(l|lakh)$/.test(s)) { mult = 1e5; s = s.replace(/(l|lakh)$/, ''); }
+  const v = parseFloat(s); return isNaN(v) ? 0 : v * mult;
+}
+function curOptions(sel, extra = []) {
+  const t = T(); const m = t?.meta || {};
+  const top = [...new Set([m.local, m.home, ...extra, 'USD', 'EUR'].filter(Boolean))];
+  const rest = Object.keys(D.CUR).filter((c) => !top.includes(c));
+  return [...top, ...rest].map((c) => `<option value="${c}" ${c === sel ? 'selected' : ''}>${D.CUR[c]?.[1] || ''} ${c}</option>`).join('');
+}
+function closeBtn() { return `<button class="ib sm" data-close>${ic('x', 18)}</button>`; }
+function wireClose(b) { b.querySelectorAll('[data-close]').forEach((x) => (x.onclick = () => Sheet.close())); }
+
+const Forms = {
+  /* ---------- place add/edit ---------- */
+  place(id, preset = {}, fromMap) {
+    const t = T(), m = t.meta, days = tripDays(m);
+    const p = id ? { ...t.places[id] } : { id: uid(8), name: '', cat: 'sight', day: preset.day ?? '', time: '', lat: preset.lat ?? null, lng: preset.lng ?? null, notes: '', status: 'pending', addr: '' };
+    const dayOpts = days.map((d, i) => `<option value="${d}" ${p.day === d ? 'selected' : ''}>Day ${i + 1} · ${fmtDay(d)}</option>`).join('') + `<option value="" ${!p.day || !days.includes(p.day) ? 'selected' : ''}>☆ Wishlist (no day)</option>`;
+    const cats = Object.entries(D.PLACE_CATS).map(([k, [e, n]]) => `<button type="button" class="chip ${p.cat === k ? 'on' : ''}" data-c="${k}">${e} ${n}</button>`).join('');
+    let fmap, mk, autoName = !p.name;
+    Sheet.open(`
+      <div class="sh-h"><h3>${id ? 'Edit place' : 'Add place'}</h3>${closeBtn()}</div>
+      <div class="field srch">${ic('search', 18)}<input id="pf-q" placeholder="Search a place — e.g. Temple of Literature" autocomplete="off" enterkeyhint="search"></div>
+      <div id="pf-res" class="results"></div>
+      <div class="formmap" id="pf-map"></div>
+      <div class="row gap mini"><button class="btn ghost sm" id="pf-me" type="button">${ic('locate', 16)} Use my location</button><small class="mut grow right" id="pf-ll">Tap map to drop pin</small></div>
+      <label class="fl">Name<input id="pf-name" value="${esc(p.name)}" placeholder="Place name"></label>
+      <div class="fl">Category<div class="chips wrap" id="pf-cat">${cats}</div></div>
+      <div class="row gap"><label class="fl grow">Day<select id="pf-day">${dayOpts}</select></label><label class="fl w40">Time<input type="time" id="pf-time" value="${p.time || ''}"></label></div>
+      <label class="fl">Notes<textarea id="pf-notes" rows="2" placeholder="Tickets, timings, tips…">${esc(p.notes || '')}</textarea></label>
+      <label class="fl">Estimated cost (${m.local || m.home}) <input id="pf-cost" inputmode="decimal" value="${p.cost || ''}" placeholder="optional, e.g. 100k"></label>
+      <div class="row gap sbar">${id ? `<button class="btn danger ghost" id="pf-del">${ic('trash', 18)}</button>` : ''}<button class="btn pri grow" id="pf-save">${ic('check', 18)} Save place</button></div>`,
+    { full: true, onClose: () => { try { fmap && fmap.remove(); } catch (e) {} }, onMount: (b) => {
+      wireClose(b);
+      const ll = $('#pf-ll', b);
+      const setPt = (lat, lng, zoom) => {
+        p.lat = +(+lat).toFixed(6); p.lng = +(+lng).toFixed(6); ll.textContent = `📍 ${p.lat}, ${p.lng}`;
+        if (!fmap) return;
+        if (!mk) { mk = L.marker([p.lat, p.lng], { draggable: true, icon: L.divIcon({ className: '', iconSize: [34, 42], iconAnchor: [17, 40], html: '<div class="pin st-pending" style="--dc:#8b5cf6"><span>📍</span></div>' }) }).addTo(fmap);
+          mk.on('dragend', () => { const q = mk.getLatLng(); setPt(q.lat, q.lng); }); }
+        else mk.setLatLng([p.lat, p.lng]);
+        if (zoom) fmap.setView([p.lat, p.lng], zoom);
+      };
+      const fillName = async () => { if (!autoName && $('#pf-name', b).value.trim()) return; const r = await reverseGeo(p.lat, p.lng); if (r && (autoName || !$('#pf-name', b).value.trim())) { $('#pf-name', b).value = r.name; p.addr = r.sub; autoName = true; } };
+      if (window.L) {
+        const c = p.lat != null ? [p.lat, p.lng] : Geo.pos ? [Geo.pos.lat, Geo.pos.lng] : Maps.center();
+        fmap = L.map($('#pf-map', b), { zoomControl: false, attributionControl: false }).setView(c, p.lat != null ? 16 : 13);
+        L.tileLayer((Maps.tileFail > 8 ? Maps.styles.esri : Maps.styles.street)[0], { maxZoom: 19 }).addTo(fmap);
+        fmap.on('click', (e) => { setPt(e.latlng.lat, e.latlng.lng); fillName(); });
+        setTimeout(() => fmap.invalidateSize(), 380);
+      }
+      if (p.lat != null) { setPt(p.lat, p.lng); if (fromMap) fillName(); }
+      $('#pf-name', b).addEventListener('input', () => (autoName = false));
+      $('#pf-cat', b).onclick = (e) => { const c = e.target.closest('[data-c]'); if (!c) return; p.cat = c.dataset.c; $$('#pf-cat .chip', b).forEach((x) => x.classList.toggle('on', x === c)); };
+      $('#pf-me', b).onclick = async () => { const g = await Geo.once(); if (g) { setPt(g.lat, g.lng, 17); fillName(); } else toast('📍 Location not available'); };
+      const res = $('#pf-res', b); let items = [];
+      const run = debounce(async () => {
+        const q = $('#pf-q', b).value; if (q.trim().length < 2) { res.innerHTML = ''; return; }
+        res.innerHTML = '<div class="res mut">Searching…</div>';
+        items = await searchPlaces(q, m.lat != null ? { lat: m.lat, lng: m.lng } : Geo.pos);
+        if (items === null) { res.innerHTML = '<div class="res mut">No internet — tap the map to drop a pin</div>'; return; }
+        res.innerHTML = items.length ? items.map((r, i) => `<button class="res" data-i="${i}"><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></button>`).join('') : '<div class="res mut">No results</div>';
+      }, 380);
+      $('#pf-q', b).addEventListener('input', run);
+      res.onclick = (e) => { const x = e.target.closest('[data-i]'); if (!x) return; const r = items[+x.dataset.i];
+        if (autoName || !$('#pf-name', b).value.trim()) { $('#pf-name', b).value = r.name; autoName = true; }
+        p.addr = r.sub; setPt(r.lat, r.lng, 16); res.innerHTML = ''; $('#pf-q', b).value = ''; $('#pf-q', b).blur(); };
+      $('#pf-save', b).onclick = () => {
+        const name = $('#pf-name', b).value.trim(); if (!name) { toast('Add a name'); $('#pf-name', b).focus(); return; }
+        const day = $('#pf-day', b).value, time = $('#pf-time', b).value;
+        const rec = { ...p, name, day, time, notes: $('#pf-notes', b).value.trim(), cost: parseAmt($('#pf-cost', b).value) || null };
+        const old = id ? t.places[id] : null;
+        if (!old || old.day !== day || old.time !== time) rec.order = nextOrder(day, time);
+        put('p', rec); Sheet.close(); toast(id ? 'Place updated' : `📍 Added to ${day ? 'Day ' + (days.indexOf(day) + 1) : 'wishlist'}`);
+      };
+      if (id) $('#pf-del', b).onclick = async () => { if (await ask('Delete place?', esc(p.name), { ok: 'Delete', danger: true })) { del('p', id); Sheet.close(); } };
+    } });
+  },
+
+  /* ---------- place detail ---------- */
+  placeDetail(id, refresh) {
+    const t = T(), p = t.places[id]; if (!p || p.del) return;
+    const days = tripDays(t.meta), di = days.indexOf(p.day), cat = D.PLACE_CATS[p.cat] || D.PLACE_CATS.sight;
+    const dd = Geo.pos && p.lat != null ? dist(Geo.pos, p) : null; const st = p.status || 'pending';
+    const html = `<div class="pd">
+      <div class="sh-h"><div class="pd-cat">${cat[0]} ${cat[1]} · ${di >= 0 ? `Day ${di + 1} · ${fmtDay(p.day)}` : 'Wishlist'}${p.time ? ' · ' + p.time : ''}</div>${closeBtn()}</div>
+      <h2>${esc(p.name)}</h2>
+      <div class="seg st">${[['pending', '⏳ Pending'], ['done', '✅ Done'], ['skip', '⏭️ Skip']].map(([k, l]) => `<button class="${st === k ? 'on s-' + k : ''}" data-act="setStatus" data-id="${id}" data-st="${k}">${l}</button>`).join('')}</div>
+      ${p.notes ? `<p class="pd-notes">${esc(p.notes)}</p>` : ''}
+      ${p.addr ? `<p class="mut small">📍 ${esc(p.addr)}</p>` : ''}
+      ${dd != null ? `<p class="mut small">🚶 ${fmtDist(dd)} from you</p>` : ''}
+      ${p.cost ? `<p class="small">💰 Est. ${fmtMoney(p.cost, t.meta.local || t.meta.home)}${t.meta.local && t.meta.local !== t.meta.home ? ' ≈ ' + fmtMoney(convert(p.cost, t.meta.local, t.meta.home), t.meta.home) : ''}</p>` : ''}
+      ${st === 'done' && p.doneBy ? `<p class="gtxt small">✓ Done by ${esc(member(p.doneBy).name)} · ${ago(p.doneAt)}</p>` : ''}
+      ${p.lat != null ? `<div class="grid4">
+        <button class="act" data-act="nav" data-id="${id}" data-mode="walking"><span>🚶</span>Walk</button>
+        <button class="act" data-act="nav" data-id="${id}" data-mode="driving"><span>🚗</span>Drive</button>
+        <button class="act" id="pd-map"><span>🗺️</span>On map</button>
+        <button class="act" data-act="copy" data-v="${esc(p.name)} — ${mapsLink(p.lat, p.lng)}"><span>📋</span>Copy</button></div>` : `<p class="mut small">No location — edit to add one.</p>`}
+      <div class="row gap"><button class="btn ghost grow" id="pd-up">${ic('up', 18)} Earlier</button><button class="btn ghost grow" id="pd-down">${ic('down', 18)} Later</button></div>
+      <div class="row gap"><button class="btn ghost" id="pd-del">${ic('trash', 18)}</button><button class="btn pri grow" id="pd-edit">${ic('edit', 18)} Edit</button></div></div>`;
+    const wire = (b) => {
+      wireClose(b);
+      $('#pd-edit', b).onclick = () => { Sheet.close(); Forms.place(id); };
+      $('#pd-del', b).onclick = async () => { if (await ask('Delete place?', esc(p.name), { ok: 'Delete', danger: true })) { del('p', id); Sheet.close(); } };
+      const mv = (dir) => { const list = places().filter((x) => (x.day || '') === (p.day || '')); const i = list.findIndex((x) => x.id === id); const j = i + dir;
+        if (j < 0 || j >= list.length) return toast(dir < 0 ? 'Already first' : 'Already last');
+        const a = list[i], c = list[j]; const oa = a.order, oc = c.order === oa ? oa + dir : c.order;
+        put('p', { ...a, order: oc }, { batch: true }); put('p', { ...c, order: oa }); toast(dir < 0 ? 'Moved earlier' : 'Moved later'); };
+      $('#pd-up', b).onclick = () => mv(-1); $('#pd-down', b).onclick = () => mv(1);
+      const pm = $('#pd-map', b); if (pm) pm.onclick = () => { Sheet.closeAll(); App.tab('map'); setTimeout(() => Maps.flyTo(p.lat, p.lng, 17), 200); };
+    };
+    const top = Sheet.top();
+    if (refresh && top && top.body.querySelector('.pd')) { top.body.innerHTML = html; wire(top.body); return; }
+    Sheet.open(html, { onMount: wire });
+  },
+
+  /* ---------- expense add/edit ---------- */
+  expense(id, preset = {}) {
+    const t = T(), m = t.meta, mem = members(t), ex = id ? t.expenses[id] : null;
+    if (ex && ex.k === 'settle') return this.settleDetail(ex);
+    const days = tripDays(m), today = todayIn(m.tz);
+    const f = ex ? JSON.parse(JSON.stringify(ex)) : { id: uid(8), c0: now(), k: 'exp', t: '', a: '', c: m.local || m.home, cat: 'food', by: t.meId,
+      sp: { m: 'eq', w: Object.fromEntries(mem.map((x) => [x.id, 1])) }, d: days.includes(today) ? today : today, n: '', ...preset };
+    const cats = Object.entries(D.EXP_CATS).map(([k, [e, n, c]]) => `<button type="button" class="chip ${f.cat === k ? 'on' : ''}" data-c="${k}" style="--q:${c}">${e} ${n}</button>`).join('');
+    const payers = mem.map((x) => `<button type="button" class="pchip ${f.by === x.id ? 'on' : ''}" data-p="${x.id}"><span class="av sm" style="--c:${x.color}">${esc(initials(x.name))}</span>${esc(x.id === t.meId ? 'Me' : x.name.split(' ')[0])}</button>`).join('');
+    Sheet.open(`
+      <div class="sh-h"><h3>${id ? 'Edit expense' : 'Add expense'}</h3>${closeBtn()}</div>
+      <div class="amt-box"><input id="ef-a" inputmode="decimal" placeholder="0" value="${f.a}" autocomplete="off"><select id="ef-c">${curOptions(f.c)}</select></div>
+      <div class="amt-prev" id="ef-prev"></div>
+      <label class="fl">What for?<input id="ef-t" value="${esc(f.t)}" placeholder="e.g. Dinner, Grab ride, Tickets"></label>
+      <div class="chips wrap" id="ef-cat">${cats}</div>
+      <div class="fl">Paid by<div class="chips wrap" id="ef-by">${payers}</div></div>
+      <div class="fl">Split<div class="seg" id="ef-m">${[['eq', 'Equally'], ['ex', 'Exact'], ['sh', 'Shares']].map(([k, l]) => `<button type="button" data-m="${k}" class="${f.sp.m === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <div id="ef-split" class="split"></div>
+      <div class="row gap"><label class="fl grow">Date<input type="date" id="ef-d" value="${f.d || ''}"></label></div>
+      <label class="fl">Note<input id="ef-n" value="${esc(f.n || '')}" placeholder="optional"></label>
+      <div class="row gap sbar">${id ? `<button class="btn danger ghost" id="ef-del">${ic('trash', 18)}</button>` : ''}<button class="btn pri grow" id="ef-save">${ic('check', 18)} Save expense</button></div>`,
+    { full: true, onMount: (b) => {
+      wireClose(b);
+      const A = () => parseAmt($('#ef-a', b).value);
+      const rate = () => (ex && ex.c === f.c && ex.r ? ex.r : (rateOf(f.c) ? 1 / rateOf(f.c) : null));
+      const renderSplit = () => {
+        const sp = f.sp; const box = $('#ef-split', b);
+        box.innerHTML = mem.map((x) => {
+          const v = sp.w[x.id];
+          const inp = sp.m === 'eq' ? `<span class="tog ${v ? 'on' : ''}">${v ? ic('check', 16) : ''}</span>`
+            : `<input data-w="${x.id}" inputmode="decimal" value="${v ?? (sp.m === 'sh' ? 1 : '')}" placeholder="${sp.m === 'sh' ? '1' : '0'}">`;
+          return `<div class="sp-row ${sp.m === 'eq' ? 'clk' : ''}" data-id="${x.id}"><span class="av sm" style="--c:${x.color}">${esc(initials(x.name))}</span><span class="grow">${esc(x.name)}${x.id === t.meId ? ' (me)' : ''}</span><small class="mut" data-sv="${x.id}"></small>${inp}</div>`;
+        }).join('') + (sp.m === 'eq' ? `<div class="row gap mini"><button type="button" class="link" id="ef-all">Select all</button><button type="button" class="link" id="ef-me">Only me</button></div>` : '') + `<div class="sp-left" id="ef-left"></div>`;
+        if (sp.m === 'eq') {
+          $$('.sp-row', box).forEach((r) => (r.onclick = () => { const k = r.dataset.id; sp.w[k] = sp.w[k] ? 0 : 1; renderSplit(); }));
+          $('#ef-all', box).onclick = () => { mem.forEach((x) => (sp.w[x.id] = 1)); renderSplit(); };
+          $('#ef-me', box).onclick = () => { mem.forEach((x) => (sp.w[x.id] = x.id === t.meId ? 1 : 0)); renderSplit(); };
+        } else $$('input[data-w]', box).forEach((i) => i.addEventListener('input', () => { sp.w[i.dataset.w] = parseAmt(i.value); upd(); }));
+        upd();
+      };
+      const upd = () => {
+        const a = A(), r = rate(), H = m.home;
+        $('#ef-prev', b).innerHTML = f.c === H ? (a ? fmtMoney(a, H) : '&nbsp;') : r ? `${a ? fmtMoney(a, f.c) + ' ≈ <b>' + fmtMoney(a * r, H) + '</b> · ' : ''}<span class="mut">1 ${H} = ${fmtNum(1 / r, 4)} ${f.c} (${rateSrc(f.c)})</span>` : `<span class="rtxt">No rate for ${f.c} — set it in Currency tool</span>`;
+        const tmp = { ...f, a, r: r || 0, sp: f.sp }; const sh = shares(tmp);
+        mem.forEach((x) => { const el = $(`[data-sv="${x.id}"]`, b); if (el) el.textContent = sh[x.id] ? fmtMoney(sh[x.id] / (r || 1), f.c) : ''; });
+        const left = $('#ef-left', b);
+        if (f.sp.m === 'ex') { const sum = mem.reduce((s, x) => s + (+f.sp.w[x.id] || 0), 0); const d = a - sum; left.innerHTML = Math.abs(d) < 0.01 ? '<span class="gtxt">✓ Adds up</span>' : `<span class="${d > 0 ? 'warn' : 'rtxt'}">${d > 0 ? 'Left to assign' : 'Over by'}: ${fmtMoney(Math.abs(d), f.c)}</span>`; }
+        else if (f.sp.m === 'eq') { const n = Object.values(f.sp.w).filter(Boolean).length; left.innerHTML = n ? `<span class="mut">${fmtMoney(a / n, f.c)} each · ${n} ${n > 1 ? 'people' : 'person'}</span>` : '<span class="rtxt">Select at least one person</span>'; }
+        else left.innerHTML = '';
+      };
+      $('#ef-a', b).addEventListener('input', upd);
+      $('#ef-c', b).onchange = (e) => { f.c = e.target.value; upd(); };
+      $('#ef-cat', b).onclick = (e) => { const c = e.target.closest('[data-c]'); if (!c) return; f.cat = c.dataset.c; $$('#ef-cat .chip', b).forEach((x) => x.classList.toggle('on', x === c)); };
+      $('#ef-by', b).onclick = (e) => { const c = e.target.closest('[data-p]'); if (!c) return; f.by = c.dataset.p; $$('#ef-by .pchip', b).forEach((x) => x.classList.toggle('on', x === c)); };
+      $('#ef-m', b).onclick = (e) => { const c = e.target.closest('[data-m]'); if (!c || c.dataset.m === f.sp.m) return; const prev = f.sp.m; f.sp.m = c.dataset.m;
+        const inc = mem.filter((x) => prev === 'eq' ? f.sp.w[x.id] : true);
+        if (f.sp.m === 'eq') f.sp.w = Object.fromEntries(mem.map((x) => [x.id, (prev === 'eq' ? f.sp.w[x.id] : (+f.sp.w[x.id] > 0)) ? 1 : 0]));
+        else if (f.sp.m === 'sh') f.sp.w = Object.fromEntries(mem.map((x) => [x.id, inc.includes(x) ? 1 : 0]));
+        else { const a = A(), n = inc.length || 1; f.sp.w = Object.fromEntries(mem.map((x) => [x.id, inc.includes(x) ? round2(a / n) : 0])); }
+        $$('#ef-m button', b).forEach((x) => x.classList.toggle('on', x === c)); renderSplit(); };
+      renderSplit();
+      if (!id) setTimeout(() => $('#ef-a', b).focus(), 350);
+      $('#ef-save', b).onclick = () => {
+        const a = A(); if (!(a > 0)) { toast('Enter an amount'); $('#ef-a', b).focus(); return; }
+        const r = rate(); if (!r) { toast(`Set a rate for ${f.c} first`); return; }
+        const w = {}; for (const [k, v] of Object.entries(f.sp.w)) if (+v > 0) w[k] = +v;
+        if (!Object.keys(w).length) { toast('Choose who shares this'); return; }
+        if (f.sp.m === 'ex') { const sum = Object.values(w).reduce((s, v) => s + v, 0); if (Math.abs(sum - a) > Math.max(0.01, a * 0.001)) { toast('Exact amounts must add up to the total'); return; } }
+        const cat = D.EXP_CATS[f.cat] || D.EXP_CATS.other;
+        const rec = { ...f, a, r, sp: { m: f.sp.m, w }, t: $('#ef-t', b).value.trim() || cat[1], d: $('#ef-d', b).value, n: $('#ef-n', b).value.trim() };
+        put('e', rec); Sheet.close(); toast(id ? 'Expense updated' : `💸 ${fmtMoney(a, f.c)} added`);
+      };
+      if (id) $('#ef-del', b).onclick = async () => { if (await ask('Delete expense?', esc(f.t), { ok: 'Delete', danger: true })) { del('e', id); Sheet.close(); } };
+    } });
+  },
+  settleDetail(e) {
+    const to = Object.keys(e.sp?.w || {})[0];
+    Sheet.open(`<div class="sh-h"><h3>🤝 Settlement</h3>${closeBtn()}</div><p><b>${esc(member(e.by).name)}</b> paid <b>${esc(member(to).name)}</b></p><div class="tv">${fmtMoney(e.a, e.c)}</div><p class="mut small">${fmtDay(e.d)}</p>
+      <button class="btn danger ghost full" id="sd-del">${ic('trash', 18)} Undo settlement</button>`, { onMount: (b) => { wireClose(b); $('#sd-del', b).onclick = async () => { if (await ask('Undo this settlement?', '', { ok: 'Undo', danger: true })) { del('e', e.id); Sheet.close(); } }; } });
+  }
+};
