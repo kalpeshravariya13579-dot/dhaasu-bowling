@@ -118,7 +118,9 @@ window.SD = (function () {
   const COLORS = ['#8b5cf6', '#06b6d4', '#f43f5e', '#22c55e', '#f59e0b', '#3b82f6', '#ec4899', '#14b8a6', '#a855f7', '#ef4444', '#84cc16', '#0ea5e9'];
   const DAY_COLORS = ['#8b5cf6', '#06b6d4', '#f43f5e', '#22c55e', '#f59e0b', '#3b82f6', '#ec4899', '#14b8a6'];
   const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+  // live location sharing with the group — switched off for now (set true to bring it back)
+  const LIVE_SHARE = false;
   const APP_URL = 'https://kalpeshravariya13579-dot.github.io/dhaasu-bowling/safar/'; // set when hosted (GitHub Pages) — used in invite messages
 
-  return { CUR, SEED, COUNTRY, EMERGENCY, EMBASSY, PHRASES, PLACE_CATS, EXP_CATS, PACKING, SAMPLE_HANOI, WX, COLORS, DAY_COLORS, BROKERS, APP_URL };
+  return { CUR, SEED, COUNTRY, EMERGENCY, EMBASSY, PHRASES, PLACE_CATS, EXP_CATS, PACKING, SAMPLE_HANOI, WX, COLORS, DAY_COLORS, BROKERS, APP_URL, LIVE_SHARE };
 })();

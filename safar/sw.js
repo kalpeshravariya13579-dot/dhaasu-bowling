@@ -1,5 +1,5 @@
 /* Safar service worker: offline app shell + map tile cache */
-const V = 'safar-v1.0.1';
+const V = 'safar-v1.0.2';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js', 'vendor/mqtt.min.js', 'vendor/qrcode.js',
   'js/data.js', 'js/util.js', 'js/store.js', 'js/sync.js', 'js/maps.js', 'js/forms.js', 'js/tools.js', 'js/app.js', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });

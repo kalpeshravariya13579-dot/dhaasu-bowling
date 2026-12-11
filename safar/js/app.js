@@ -1,5 +1,5 @@
 /* Safar — app shell, screens, actions */
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 let lastXY = [innerWidth / 2, innerHeight / 2];
 document.addEventListener('pointerdown', (e) => { lastXY = [e.clientX, e.clientY]; }, true);
 
@@ -34,7 +34,10 @@ const App = {
     const home = T().meta.home;
     if (!S.rates[home] || now() - S.rates[home].ts > 6 * 3600e3) fetchRates(home);
     if (navigator.permissions) navigator.permissions.query({ name: 'geolocation' }).then((p) => { if (p.state === 'granted') Geo.start(); }).catch(() => {});
-    if (T().sharing) Geo.start();
+    if (!D.LIVE_SHARE) { // feature off: stop any old sharing and tell the group to hide our marker
+      for (const tr of Object.values(S.trips)) if (tr.sharing) { tr.sharing = false; if (tr.id === S.active) Geo.stopSharing(); }
+      save();
+    } else if (T().sharing) Geo.start();
   },
   applyTheme() {
     const th = S.settings.theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : S.settings.theme;
@@ -99,7 +102,7 @@ const App = {
         <button data-act="tool" data-k="sos"><span class="qi" style="--q:#f43f5e">🆘</span>SOS</button>
       </div>`;
     const lg = $('#mini-legend');
-    if (lg) lg.innerHTML = `<span class="lg ok">✓ ${done} done</span><span class="lg pe">⏳ ${ps.filter((p) => p.status === 'pending').length} pending</span>${t.code ? `<span class="lg mb">👥 ${Object.entries(t.locs).filter(([id, l]) => id !== t.meId && l && !l.off && now() - l.ts < 5 * 60e3).length} live</span>` : ''}`;
+    if (lg) lg.innerHTML = `<span class="lg ok">✓ ${done} done</span><span class="lg pe">⏳ ${ps.filter((p) => p.status === 'pending').length} pending</span>${t.code && D.LIVE_SHARE ? `<span class="lg mb">👥 ${Object.entries(t.locs).filter(([id, l]) => id !== t.meId && l && !l.off && now() - l.ts < 5 * 60e3).length} live</span>` : ''}`;
 
     // up next
     const today = todayIn(m.tz); const ref = days.includes(today) ? today : st.k === 'before' ? days[0] : null;
@@ -191,7 +194,7 @@ const App = {
         <button class="ib glass ${Geo.pos ? 'blue' : ''}" data-act="locate" title="My location">${ic('locate', 20)}</button>
         <button class="ib glass ${t.code ? (Sync.status === 'live' ? 'green' : '') : ''}" data-act="group" title="Group">${ic('users', 20)}</button>
       </div>
-      ${t.code ? `<div class="map-people hscroll">
+      ${!D.LIVE_SHARE ? '' : t.code ? `<div class="map-people hscroll">
         <button class="mp-me glass ${t.sharing ? 'on' : ''}" data-act="toggleShare"><span class="dot"></span>${t.sharing ? 'Sharing live' : 'Share my location'}</button>
         ${friends.map(([id, l]) => { const m = member(id); const fresh = now() - l.ts < 5 * 60e3;
           return `<button class="mp glass" data-act="findMember" data-id="${id}"><span class="av" style="--c:${m.color}">${esc(initials(m.name))}${fresh ? '<i></i>' : ''}</span><span><b>${esc(m.name.split(' ')[0])}</b><small>${Geo.pos ? fmtDist(dist(Geo.pos, l)) + ' · ' : ''}${ago(l.ts)}</small></span></button>`; }).join('')}
@@ -265,7 +268,7 @@ const App = {
   renderMore() {
     const t = T(), m = t.meta;
     const tiles = [['conv', '💱', 'Currency', 'Live rates + cheat sheet', '#06b6d4'], ['pack', '🧳', 'Packing list', `${t.packing.filter((x) => x.done).length}/${t.packing.length} packed`, '#8b5cf6'],
-      ['sos', '🆘', 'Emergency', 'Numbers, embassy, SOS', '#f43f5e'], ['group', '👥', 'Group & live', t.code ? 'Code ' + t.code.slice(0, 4) + '…' : 'Find each other', '#22c55e'],
+      ['sos', '🆘', 'Emergency', 'Numbers, embassy, SOS', '#f43f5e'], ['group', '👥', 'Group', t.code ? 'Code ' + t.code.slice(0, 4) + '…' : 'Shared plan & money', '#22c55e'],
       ['docs', '📄', 'Bookings & docs', 'PNR, hotel, visa notes', '#f59e0b'], ['phr', '🗣️', 'Phrases', D.PHRASES[m.cc]?.name || 'Local language', '#ec4899'],
       ['wx', '🌤️', 'Weather & time', 'Forecast, world clock', '#3b82f6'], ['split', '🧮', 'Quick split', 'Split any bill fast', '#14b8a6']];
     $('#s-more').innerHTML = `<header class="hdr"><div><h2>Toolkit</h2><small class="mut">Everything for the trip</small></div><button class="ib" data-act="settings">${ic('more', 20)}</button></header>

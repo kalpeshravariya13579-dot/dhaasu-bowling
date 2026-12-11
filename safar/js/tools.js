@@ -187,7 +187,7 @@ const Tools = {
     const t = T();
     if (!t.code) {
       Sheet.open(`<div class="sh-h"><h3>👥 Travel together</h3>${closeBtn()}</div>
-        <div class="grp-hero"><div class="big-e">🛰️</div><b>See everyone live on the map</b><p class="mut small">Create a group for this trip and share the code. Everyone who joins sees the same itinerary, done/pending status, expenses — and each other's live location. Data is end-to-end encrypted with the trip code.</p></div>
+        <div class="grp-hero"><div class="big-e">🛰️</div><b>Plan & split together</b><p class="mut small">Create a group for this trip and share the code. Everyone who joins sees the same itinerary, done/pending status and expenses${D.LIVE_SHARE ? " — and each other's live location" : ''}. Data is end-to-end encrypted with the trip code.</p></div>
         <button class="btn pri full big" id="g-new">✨ Create group code</button>
         <button class="btn ghost full" id="g-join">I have a friend's code</button>
         <div class="sec-h"><h3>People in this trip</h3></div>
@@ -202,17 +202,17 @@ const Tools = {
     const draw = (b) => {
       const mem = members(t);
       $('#g-st', b).innerHTML = `<span class="dot s-${Sync.status}"></span>${{ live: `Live · ${Sync.online()} server${Sync.online() > 1 ? 's' : ''}`, connecting: 'Connecting…', off: 'Offline', error: 'Error' }[Sync.status]}`;
-      $('#g-share', b).classList.toggle('on', !!t.sharing);
+      $('#g-share', b)?.classList.toggle('on', !!t.sharing);
       $('#g-mem', b).innerHTML = mem.map((m) => { const l = t.locs[m.id]; const me = m.id === t.meId; const fresh = l && !l.off && now() - l.ts < 5 * 60e3;
-        const st = m.manual ? 'added manually (no app)' : !l || l.off ? 'not sharing location' : `${fresh ? '🟢 live' : '📡 ' + ago(l.ts)}${!me && Geo.pos && l.lat != null ? ' · ' + fmtDist(dist(Geo.pos, l)) + ' away' : ''}`;
+        const st = m.manual ? 'added manually (no app)' : !D.LIVE_SHARE ? 'in group' : !l || l.off ? 'not sharing location' : `${fresh ? '🟢 live' : '📡 ' + ago(l.ts)}${!me && Geo.pos && l.lat != null ? ' · ' + fmtDist(dist(Geo.pos, l)) + ' away' : ''}`;
         return `<div class="bal"><span class="av" style="--c:${m.color}">${esc(initials(m.name))}${fresh ? '<i></i>' : ''}</span><div class="grow"><b>${esc(m.name)}${me ? ' (you)' : ''}</b><small class="mut">${st}</small></div>
-          ${!me && l && !l.off && l.lat != null ? `<button class="btn sm pri" data-find="${m.id}">Find</button>` : ''}${m.manual ? `<button class="ib sm" data-rm="${m.id}">${ic('trash', 15)}</button>` : ''}</div>`; }).join('');
+          ${D.LIVE_SHARE && !me && l && !l.off && l.lat != null ? `<button class="btn sm pri" data-find="${m.id}">Find</button>` : ''}${m.manual ? `<button class="ib sm" data-rm="${m.id}">${ic('trash', 15)}</button>` : ''}</div>`; }).join('');
     };
-    const invite = () => `🧳 Join my trip "${t.meta.name}" on Safar!\n\n1️⃣ Open the Safar app → "Join friend's trip"\n2️⃣ Enter code: *${t.code}*\n\nWe'll see the same plan, expenses & each other live on the map 📍${D.APP_URL ? '\n\nApp: ' + D.APP_URL + '#join=' + t.code : ''}`;
-    Sheet.open(`<div class="sh-h"><h3>👥 Group & live</h3>${closeBtn()}</div>
+    const invite = () => `🧳 Join my trip "${t.meta.name}" on Safar!\n\n1️⃣ Open the Safar app → "Join friend's trip"\n2️⃣ Enter code: *${t.code}*\n\nWe'll see the same plan & expenses${D.LIVE_SHARE ? ' & each other live on the map 📍' : ' 📋'}${D.APP_URL ? '\n\nApp: ' + D.APP_URL + '#join=' + t.code : ''}`;
+    Sheet.open(`<div class="sh-h"><h3>👥 Group</h3>${closeBtn()}</div>
       <div class="code-card"><small>TRIP CODE</small><div class="code">${t.code}</div><div id="g-qr" class="qr"></div>
         <div class="row gap"><button class="btn ghost grow" id="g-copy">${ic('copy', 16)} Copy</button><button class="btn pri grow" id="g-inv">${ic('share', 16)} Invite</button></div><small class="mut" id="g-st"></small></div>
-      <button class="toggle-row" id="g-share"><span class="grow"><b>📡 Share my live location</b><small class="mut">Group sees you on the map while the app is open</small></span><span class="sw"><i></i></span></button>
+      ${D.LIVE_SHARE ? `<button class="toggle-row" id="g-share"><span class="grow"><b>📡 Share my live location</b><small class="mut">Group sees you on the map while the app is open</small></span><span class="sw"><i></i></span></button>` : ''}
       <div class="grid3">
         <button class="act" id="g-ping"><span>👋</span>Ping group</button>
         <button class="act" id="g-meet"><span>🚩</span>Meet here</button>
@@ -226,7 +226,7 @@ const Tools = {
       try { const q = qrcode(0, 'M'); q.addData(D.APP_URL ? D.APP_URL + '#join=' + t.code : 'SAFAR:' + t.code); q.make(); $('#g-qr', b).innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) {}
       $('#g-copy', b).onclick = async () => { await copyText(t.code); toast('Code copied ✓'); };
       $('#g-inv', b).onclick = () => shareText(invite());
-      $('#g-share', b).onclick = () => { this.toggleShare(); draw(b); };
+      if ($('#g-share', b)) $('#g-share', b).onclick = () => { this.toggleShare(); draw(b); };
       $('#g-ping', b).onclick = () => this.ping();
       $('#g-meet', b).onclick = () => this.setMeet();
       $('#g-help', b).onclick = async () => { const p = Geo.pos || await Geo.once(); Sync.ping('help', 'needs help', p ? { lat: p.lat, lng: p.lng } : {}); toast('🚨 Alert sent'); };
@@ -239,6 +239,7 @@ const Tools = {
   },
   async toggleShare() {
     const t = T(); if (!t.code) return this.group();
+    if (!D.LIVE_SHARE) { toast('Live location sharing is off for now'); return; }
     t.sharing = !t.sharing; save();
     if (t.sharing) { Geo.start(); toast('📡 Sharing live location'); const p = Geo.pos || await Geo.once(); if (p) Geo.publishMe(); else toast('📍 Allow location permission'); }
     else { Geo.stopSharing(); toast('Location sharing off'); }
@@ -247,10 +248,10 @@ const Tools = {
   ping() {
     const msgs = [['ping', '👋', "I'm here"], ['ping', '⏳', 'Running 10 min late'], ['ping', '🍜', 'Food break?'], ['ping', '🏨', 'Heading back to hotel'], ['ping', '📸', 'Come here, great spot!']];
     Sheet.open(`<div class="sh-h"><h3>👋 Ping group</h3>${closeBtn()}</div><div class="list card">${msgs.map(([k, e, m], i) => `<button class="li" data-i="${i}">${e}<span class="grow">${m}</span>${ic('chevR', 16)}</button>`).join('')}</div>
-      <div class="row gap"><input id="pg-c" class="grow" placeholder="Custom message"><button class="btn pri" id="pg-s">Send</button></div><p class="mut small">Your location is attached so they can find you.</p>`,
+      <div class="row gap"><input id="pg-c" class="grow" placeholder="Custom message"><button class="btn pri" id="pg-s">Send</button></div>${D.LIVE_SHARE ? '<p class="mut small">Your location is attached so they can find you.</p>' : ''}`,
     { onMount: (b) => {
       wireClose(b);
-      const send = async (txt) => { if (!T().code) { toast('Create a group first'); return; } const p = Geo.pos || await Geo.once(); Sync.ping('ping', txt, p ? { lat: p.lat, lng: p.lng } : {}); Sheet.close(); toast('👋 Sent to group'); };
+      const send = async (txt) => { if (!T().code) { toast('Create a group first'); return; } const p = D.LIVE_SHARE ? Geo.pos || await Geo.once() : null; Sync.ping('ping', txt, p ? { lat: p.lat, lng: p.lng } : {}); Sheet.close(); toast('👋 Sent to group'); };
       b.querySelectorAll('[data-i]').forEach((x) => (x.onclick = () => send(msgs[+x.dataset.i][1] + ' ' + msgs[+x.dataset.i][2])));
       $('#pg-s', b).onclick = () => { const v = $('#pg-c', b).value.trim(); if (v) send(v); };
     } });
@@ -420,8 +421,8 @@ const Wizard = {
   render() {
     const s = this.steps[this.i], d = this.d; let h = '';
     const dots = `<div class="wz-dots">${this.steps.map((_, i) => `<i class="${i === this.i ? 'on' : i < this.i ? 'done' : ''}"></i>`).join('')}</div>`;
-    if (s === 'welcome') h = `<div class="wz-logo">🧳</div><h1>Safar</h1><p class="wz-tag">Your complete trip companion — plan, map, split money, find your friends.</p>
-      <div class="wz-feats"><span>🗓️ Day-wise itinerary</span><span>🗺️ Map with done / pending</span><span>💸 Expense split</span><span>💱 Live currency</span><span>📡 Friends live on map</span><span>🆘 SOS & essentials</span></div>
+    if (s === 'welcome') h = `<div class="wz-logo">🧳</div><h1>Safar</h1><p class="wz-tag">Your complete trip companion — plan, map, split money${D.LIVE_SHARE ? ', find your friends' : ' together'}.</p>
+      <div class="wz-feats"><span>🗓️ Day-wise itinerary</span><span>🗺️ Map with done / pending</span><span>💸 Expense split</span><span>💱 Live currency</span>${D.LIVE_SHARE ? '<span>📡 Friends live on map</span>' : '<span>👥 Shared group plan</span>'}<span>🆘 SOS & essentials</span></div>
       <button class="btn pri full big" id="wz-new">✨ Plan a new trip</button><button class="btn ghost full" id="wz-join">🤝 Join a friend's trip</button>`;
     if (s === 'you') h = `<div class="wz-e">👋</div><h2>What should we call you?</h2><p class="mut">Friends in your group will see this name.</p>
       <input id="wz-n" class="big-in" value="${esc(S.profile.name || d.you || '')}" placeholder="Your name" autocomplete="given-name">

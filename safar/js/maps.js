@@ -81,7 +81,7 @@ const Maps = {
         .addTo(g).bindPopup(`<div class="pop"><div class="pop-t">🚩 Meet point</div><div class="pop-s">${esc(t.meet.label || '')} · set by ${esc(member(t.meet.by).name)} ${ago(t.meet.u)}</div><div class="pop-a"><button data-act="navTo" data-lat="${t.meet.lat}" data-lng="${t.meet.lng}">🧭 Go</button><button data-act="clearMeet">✕ Clear</button></div></div>`, { className: 'spop', closeButton: false });
     }
     // members
-    for (const [id, loc] of Object.entries(t.locs)) {
+    if (D.LIVE_SHARE) for (const [id, loc] of Object.entries(t.locs)) {
       if (id === t.meId || !loc || loc.off || loc.lat == null) continue; const m = member(id, t); if (m.name === 'Unknown') continue;
       const mk = L.marker([loc.lat, loc.lng], { icon: this.memberIcon(m, loc, false), zIndexOffset: 900, interactive: full }).addTo(g);
       if (full) mk.bindPopup(`<div class="pop"><div class="pop-t">${esc(m.name)}</div><div class="pop-s">📡 ${ago(loc.ts)}${Geo.pos ? ' · ' + fmtDist(dist(Geo.pos, loc)) + ' away' : ''}</div><div class="pop-a"><button data-act="navTo" data-lat="${loc.lat}" data-lng="${loc.lng}">🧭 Go to ${esc(m.name.split(' ')[0])}</button></div></div>`, { className: 'spop', closeButton: false });

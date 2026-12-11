@@ -109,13 +109,13 @@ const Geo = {
     this.err = null;
     this.pos = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy || 0), ts: now() };
     const t = T(); emit('geo');
-    if (t && t.code && t.sharing) {
+    if (t && t.code && t.sharing && D.LIVE_SHARE) {
       const moved = this.lastPubPos ? dist(this.lastPubPos, this.pos) : 1e9;
       if ((moved > 12 && now() - this.lastPub > 4000) || now() - this.lastPub > 25000) this.publishMe();
     }
   },
   publishMe() {
-    const t = T(); if (!t || !this.pos) return;
+    const t = T(); if (!t || !this.pos || !D.LIVE_SHARE) return;
     const rec = { id: t.meId, lat: this.pos.lat, lng: this.pos.lng, acc: this.pos.acc, ts: this.pos.ts, u: now() };
     t.locs[t.meId] = rec; this.lastPub = now(); this.lastPubPos = this.pos; save(); Sync.push('l', rec);
   },
