@@ -2730,7 +2730,9 @@ function tvMain(){
   const D2R=Math.PI/180;
   const curP=()=>G.players[G.cur];
   const host=()=>G.players.find(p=>p.conn&&!p.kb);
-  function rack(){G.pins=SPOTS.map(([x,y],i)=>({i,x,y,vx:0,vy:0,down:false,gone:false,tip:0,ang:0,spin:0}))}
+  /* 3D engine (Blender alley + Rapier physics) loads in the background; until then (or if the TV can't run it) the 2D lane is used */
+  let E3=null,E3on=false,E3want=false;
+  function rack(){G.pins=SPOTS.map(([x,y],i)=>({i,x,y,vx:0,vy:0,down:false,gone:false,tip:0,ang:0,spin:0}));if(E3on){E3.rack();sync3()}}
   function sweep(){G.pins=G.pins.filter(p=>!p.down&&!p.gone);G.pins.forEach(p=>{p.vx=p.vy=0})}
   rack();
 
@@ -2792,6 +2794,7 @@ function tvMain(){
     sfx.hit(-rv,ball);
   }
   function step(dt){
+    if(E3on){step3(dt);return}
     const b=G.ball,WALL=LW+GW;
     if(b&&!b.gone){
       b.t+=dt;
@@ -2854,6 +2857,7 @@ function tvMain(){
     const sp=3.6+6*clamp(power,0,1),a=clamp(ang,-2.6,2.6)*Math.PI/180;
     const h=G.hand;
     G.ball={x:G.aim.x,y:h.on?clamp(h.py,-2.6,1):.2,z:h.on?Math.max(BR,h.pz):BR,vz:0,vx:Math.sin(a)*sp,vy:Math.cos(a)*sp,hook:clamp(hook,-1,1),gutter:false,gone:false,roll:0,t:0,col:curP().color};
+    if(E3on)E3.throwBall({x:G.ball.x,y:G.ball.y,z:G.ball.z,speed:sp,ang:clamp(ang,-2.6,2.6),hook:G.ball.hook,color:G.ball.col});
     h.on=false;curP().lastX=G.aim.x;
     G.before=G.pins.filter(p=>!p.down&&!p.gone).length;
     G.phase='roll';G.settle=0;$('meter').classList.add('hide');
@@ -2892,6 +2896,7 @@ function tvMain(){
   const ease=t=>t<0?0:t>1?1:t*t*(3-2*t);
   function startReset(full,next){
     G.phase='reset';G.ball=null;sfx.stop();
+    if(E3on){E3.clearBall();E3.beginReset(full)}
     const keep=full?[]:G.pins.filter(p=>!p.down&&!p.gone);
     keep.forEach(p=>{p.held=true;p.x=SPOTS[p.i][0];p.y=SPOTS[p.i][1];p.lz=0});
     const T=[];let t=0;const seg=(k,d)=>{T.push([k,t,t+d]);t+=d};
@@ -2909,6 +2914,10 @@ function tvMain(){
     once('sweep',()=>{if(r.full)G.pins.forEach(p=>{p.held=false})});
     once('set',()=>{if(r.full){rack();G.pins.forEach(p=>{p.held=true})}});
     once('rel',()=>{sfx.hit(3,true)});
+    if(E3on){const g=r.T.find(x=>x[0]==='grab'),rl=r.T.find(x=>x[0]==='rel'),st=r.T.find(x=>x[0]==='set');
+      E3.resetPose(r.by,r.bz,r.D,Math.max(0,r.D-DECK_GRAB),!g||now>=g[2],now>=st[1],now>=rl[1]&&r.D<=DECK_GRAB+.001);
+      if(now>=r.end){E3.endReset();if(!E3.standingCount())E3.rack();sync3();if(r.next!==G.cur){G.cur=r.next}startAim()}
+      return}
     /* pins held by the deck hang from its underside */
     for(const p of G.pins){
       if(p.held){const g=r.T.find(x=>x[0]==='grab');p.lz=g&&now<g[2]?0:Math.max(0,r.D-DECK_GRAB);if(now>=r.T.find(x=>x[0]==='rel')[1]&&r.D<=DECK_GRAB+.001){p.held=false;p.lz=0}continue}
@@ -3245,18 +3254,20 @@ function tvMain(){
   let last=performance.now(),miniT=0;
   function loop(now){
     const dt=Math.min(.05,(now-last)/1000);last=now;G.t+=dt;
-    nlStep(dt);
+    if(!E3on)nlStep(dt);
+    if(E3want&&!E3on)try3D();
     if(G.phase==='aim'&&!G.paused){G.aimT+=dt;if(!G.slowDone&&G.aimT>20&&curP()){G.slowDone=true;showMeme('slow',{name:curP().name})}}
     if(G.paused){}
     else if(G.phase==='roll'){
-      for(let i=0;i<8;i++)step(dt/8);
+      if(E3on)step(dt);else for(let i=0;i<8;i++)step(dt/8);
       const b=G.ball;sfx.level(b.gone?0:Math.min(.55,Math.hypot(b.vx,b.vy)/16));
-      const moving=G.pins.some(p=>!p.gone&&p.down&&Math.hypot(p.vx,p.vy)>.05);
+      const moving=E3on?E3.anyMoving():G.pins.some(p=>!p.gone&&p.down&&Math.hypot(p.vx,p.vy)>.05);
       if((b.gone||Math.hypot(b.vx,b.vy)<.05)&&!moving)G.settle+=dt;else G.settle=0;
       if(G.settle>.6||b.t>9)endRoll();
       if((miniT+=dt)>.15){miniT=0;renderMini()}
     }else if(G.phase==='after'){step(dt);G.afterT-=dt;if(G.afterT<=0)nextTurn()}
     else if(G.phase==='reset')resetStep(dt);
+    if(E3on&&!G.paused&&G.phase!=='roll'&&G.phase!=='after'){E3.step(dt);sync3()}
     let ty=-4,tx=0,k=2.5;
     if(G.phase==='lobby'||G.phase==='over'){ty=8.5+Math.sin(G.t*.22)*4.5;tx=Math.sin(G.t*.13)*.35;k=1.5}
     else if(G.phase==='reset'){ty=12.4;tx=0;k=2.5}
@@ -3267,17 +3278,44 @@ function tvMain(){
         const py=clamp(-.35+.8*h.tf,-1.3,.7),pz=clamp(.95+.8*h.tv,BR+.02,1.1);h.py+=(py-h.py)*k;h.pz+=(pz-h.pz)*k}
     }
     camY+=(ty-camY)*Math.min(1,dt*k);camX+=(tx-camX)*Math.min(1,dt*3);
-    draw();
+    if(E3on)E3.render(dt,{phase:G.phase,aimX:G.aim.x,aimAng:G.aim.ang,hand:G.hand,color:curP()?curP().color:'#ffb627'});else draw();
     if(G.phase==='aim'&&!$('meter').classList.contains('hide'))$('meter').firstElementChild.style.width=(meter()*100).toFixed(1)+'%';
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
   setInterval(()=>{$('sndhint').classList.toggle('hide',sfx.running)},1500);
   try{if(matchMedia('(pointer:coarse) and (max-width:900px)').matches)$('mobwarn').classList.remove('hide')}catch(e){}
+  /* ---- 3D: sync the physics world back into the game state ---- */
+  function sync3(){G.pins=E3.pinsState().map(p=>({i:p.i,x:p.x,y:p.y,vx:0,vy:0,down:p.down,gone:p.gone,tip:p.down?1:0,ang:0,spin:0}))}
+  function step3(dt){
+    E3.step(dt);sync3();
+    const s=E3.ballState(),b=G.ball;
+    if(b&&s){b.x=s.x;b.y=s.y;b.z=s.z;b.vx=s.vx;b.vy=s.vy;b.t=s.t;if(s.gone)b.gone=true;if(s.gutter&&!b.gutter){b.gutter=true;flash('Gutter!','#e8c9b5')}}
+  }
+  function try3D(){
+    if(!E3want||E3on||G.phase==='roll'||G.phase==='after'||G.phase==='reset')return; /* switch only between balls */
+    E3.setStanding(G.pins.filter(p=>!p.down&&!p.gone).map(p=>p.i));
+    E3on=true;E3.setActive(true);sync3();cv.style.display='none';
+  }
+  function off3D(why){
+    console.warn('3D off:',why);E3on=false;E3want=false;cv.style.display='';
+    const c=$('gl3d');if(c)c.remove();
+    if(G.phase==='roll'||G.phase==='after'){G.ball=null;G.phase='after';G.afterT=.5}
+  }
+  function load3D(){
+    if(Q.has('2d')||typeof WebAssembly!=='object')return;
+    const s=document.createElement('script');s.src='assets3d/dhaasu3d.js';s.async=true;
+    s.onload=()=>{if(!window.DB3D)return;
+      DB3D.create({base:'assets3d/',container:$('tv'),onEvent:(k,v,ball)=>{if(k==='hit')sfx.hit(v,ball);else if(k==='far')sfx.far(v)}})
+        .then(e=>{E3=e;E3want=true;e.canvas.addEventListener('webglcontextlost',ev=>{ev.preventDefault();off3D('context lost')});try3D()})
+        .catch(err=>{console.warn('3D off:',err&&err.message);const c=$('gl3d');if(c)c.remove()})};
+    document.head.appendChild(s);
+  }
   renderLobby();
   wake();
   openPeer();
-  if(Q.has('test'))window.__t={G,throwBall,step,rack,startGame,endRoll,nextTurn,renderBoard,renderTurn,frames,pos,set cam(v){camY=v}};
+  load3D();
+  if(Q.has('test'))window.__t={G,throwBall,step,rack,startGame,endRoll,nextTurn,renderBoard,renderTurn,frames,pos,set cam(v){camY=v},get E3(){return E3},get E3on(){return E3on}};
 }
 
 /* =================== PHONE =================== */

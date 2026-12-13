@@ -1,0 +1,8 @@
+{
+  "name": "dhaasu-bowling-3d",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "three": "0.162.0", "@dimforge/rapier3d-compat": "0.21.0" },
+  "devDependencies": { "esbuild": "^0.24.0" }
+}
