@@ -20,36 +20,34 @@ export function createPhysics(R, LAY, pinProfile, O) {
     return world.createCollider(d, fixed);
   }
 
-  /* round gutter as a triangle mesh (same arc as the Blender model) */
+  /* round gutter built from flat convex slabs along the arc: a long triangle mesh gave the ball
+     "ghost" bumps on its internal edges and sometimes launched it into the air */
   const Rg = (GW * GW / 4 + GD * GD) / (2 * GD);
-  function gutterMesh(x0, side) {
-    const cx = x0 + side * (LW + GW / 2), cz = -GD + Rg, half = Math.asin(GW / 2 / Rg);
-    const prof = [];
-    for (let k = 0; k <= 12; k++) {
-      const a = -half + (2 * half * k) / 12;
-      prof.push([cx + Rg * Math.sin(a), cz - Rg * Math.cos(a)]);
+  function gutterSlabs(x0, side) {
+    const cx = x0 + side * (LW + GW / 2), cy = -GD + Rg, half = Math.asin(GW / 2 / Rg), N = 10;
+    const z0 = 3.0, z1 = -(DECK_END + 0.08), hz = (z0 - z1) / 2, zc = (z0 + z1) / 2, T = 0.03;
+    for (let k = 0; k < N; k++) {
+      const a0 = -half + (2 * half * k) / N, a1 = -half + (2 * half * (k + 1)) / N, am = (a0 + a1) / 2;
+      const len = 2 * Rg * Math.sin((a1 - a0) / 2) + 0.004;
+      /* slab centre sits T/2 below the arc chord midpoint, along the inward normal */
+      const mx = cx + Rg * Math.sin(am) * Math.cos((a1 - a0) / 2), my = cy - Rg * Math.cos(am) * Math.cos((a1 - a0) / 2);
+      const nx = -Math.sin(am), ny = Math.cos(am); // inward (towards the arc centre)
+      const q = { x: 0, y: 0, z: Math.sin(am / 2), w: Math.cos(am / 2) };
+      /* 3 mm below the lane top so no slab corner pokes up at the lane edge */
+      const d = R.ColliderDesc.cuboid(len / 2, T / 2, hz).setTranslation(mx - nx * T / 2, my - ny * T / 2 - 0.003, zc).setRotation(q)
+        .setFriction(0.25).setFrictionCombineRule(MUL).setRestitution(0.05).setRestitutionCombineRule(R.CoefficientCombineRule.Min);
+      world.createCollider(d, fixed);
     }
-    const zs = [3.0, -(DECK_END + 0.08)];
-    const v = [], idx = [];
-    for (const z of zs) for (const [x, y] of prof) v.push(x, y, z);
-    const n = prof.length;
-    for (let i = 0; i < n - 1; i++) {
-      const a = i, b = i + 1, c = n + i + 1, d = n + i;
-      if (side > 0) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c);
-    }
-    const d = R.ColliderDesc.trimesh(new Float32Array(v), new Uint32Array(idx)).setFriction(0.25).setFrictionCombineRule(MUL).setRestitution(0.05).setRestitutionCombineRule(R.CoefficientCombineRule.Min);
-    world.createCollider(d, fixed);
   }
 
   function laneStatics(x0) {
     const T = 0.1; // slab thickness under every surface
-    /* lane bed: oiled front, dry back end, pin deck (three friction zones) */
-    const zone = (zA, zB, mu) => cub(LW, T, (zB - zA) / 2, x0, -T, -(zA + zB) / 2, mu, 0.15);
-    zone(-0.02, OIL_END, 0.04);
-    zone(OIL_END, DECK_Y0, 0.19);
-    zone(DECK_Y0, DECK_END, O.deckMu);
+    /* lane bed: ONE slab from behind the foul line to the tail plank.  Separate slabs per
+       friction zone left seams that kicked the ball into the air; the oil pattern is now
+       applied by changing the ball's own friction as it travels (see oilMu) */
+    cub(LW, T, (DECK_END + 3.5) / 2, x0, -T, -(DECK_END - 3.5) / 2, O.deckMu, 0.15);
     for (const s of [-1, 1]) {
-      gutterMesh(x0, s);
+      gutterSlabs(x0, s);
       /* invisible rails above the outer gutter lip: nothing leaves the lane sideways */
       cub(0.02, 0.35, (KICK_Y0 + 3) / 2, x0 + s * (EDGE + 0.02), 0.3, -(KICK_Y0 - 3) / 2, 0.2, 0.3);
       /* kickbacks (lively side boards beside the pin deck) */
@@ -111,10 +109,13 @@ export function createPhysics(R, LAY, pinProfile, O) {
     L.ball = { rb: brb, col: bc, live: false, gutter: false, t: 0, gone: false };
     bc.userData = { kind: "ball", lane: L };
     parkBall(L);
-    /* sweep bar: kinematic slab the pinsetter drives */
-    const srb = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x0, 5, L.sweepZ));
-    world.createCollider(R.ColliderDesc.cuboid(EDGE - 0.03, 0.08, 0.0225).setTranslation(0, 0.08, 0).setFriction(0.3).setRestitution(0.0), srb);
+    /* sweep bar: kinematic slab the pinsetter drives.  Its target is reached gradually across the
+       physics sub-steps (see step) so a slow frame can never teleport it through the pins */
+    const srb = world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased().setTranslation(x0, 5, L.sweepZ).setCcdEnabled(true));
+    L.sweepCol = world.createCollider(R.ColliderDesc.cuboid(EDGE - 0.03, 0.1, 0.04).setTranslation(0, 0.088, 0).setFriction(0.3).setRestitution(0.0), srb);
     L.sweep = srb;
+    L.sweepCur = { x: x0, y: 5, z: L.sweepZ };
+    L.sweepTgt = { x: x0, y: 5, z: L.sweepZ };
     rack(L);
     lanes.push(L);
     return L;
@@ -138,9 +139,10 @@ export function createPhysics(R, LAY, pinProfile, O) {
     p.gone = false; p.live = true; p.kin = false; p.held = false; p.lift = 0;
   }
   function holdPin(p, lift) { // pin hanging in the setting deck (kinematic)
-    if (!p.kin) {
+    if (!p.kin) { /* teleport, don't drag the pin up through the deck from the pit */
       p.rb.setEnabled(true);
       p.rb.setBodyType(R.RigidBodyType.KinematicPositionBased, true);
+      p.rb.setTranslation({ x: p.spot[0], y: 0.0005 + lift, z: p.spot[1] }, true);
       p.rb.setRotation({ w: 1, x: 0, y: 0, z: 0 }, true);
       p.kin = true;
     }
@@ -192,14 +194,35 @@ export function createPhysics(R, LAY, pinProfile, O) {
     b.live = true; b.gutter = false; b.t = 0; b.gone = false;
   }
 
+  /* oil pattern: slick heads, drying from OIL_END, grippy pin deck (combined = ballMu * deckMu) */
+  function oilMu(gy) {
+    const oil = 0.04, dry = 0.19, deck = O.deckMu;
+    const t1 = Math.min(1, Math.max(0, (gy - (OIL_END - 0.6)) / 1.2));
+    const t2 = Math.min(1, Math.max(0, (gy - (DECK_Y0 - 0.2)) / 0.4));
+    return (oil + (dry - oil) * t1 + (deck - dry) * t2) / O.deckMu;
+  }
+
+  /* pinsetter drives the bar here; solid=false lets it pass back over dead wood without
+     shoving pins down the lane towards the bowler */
+  function setSweep(L, x, y, z, solid) {
+    L.sweepTgt = { x, y, z };
+    if (L.sweepCol.isEnabled() !== solid) L.sweepCol.setEnabled(solid);
+  }
+
   /* fixed-step integration with an accumulator; returns contact sound events */
   let acc = 0;
   const events = [];
   function step(dt) {
     acc = Math.min(acc + dt, 1 / 15);
     events.length = 0;
+    const N = Math.min(8, Math.floor(acc / world.timestep + 1e-9));
     let n = 0;
     while (acc >= world.timestep && n < 8) {
+      for (const L of lanes) {
+        const c = L.sweepCur, t = L.sweepTgt, k = 1 / Math.max(1, N - n);
+        c.x += (t.x - c.x) * k; c.y += (t.y - c.y) * k; c.z += (t.z - c.z) * k;
+        L.sweep.setNextKinematicTranslation(c);
+      }
       world.step(eq);
       acc -= world.timestep;
       n++;
@@ -215,6 +238,8 @@ export function createPhysics(R, LAY, pinProfile, O) {
         if (b.live) {
           b.t += world.timestep;
           const t = b.rb.translation();
+          const mu = oilMu(-t.z);
+          if (Math.abs(mu - (b.mu || 0)) > 0.002) { b.col.setFriction(mu); b.mu = mu; }
           if (!b.gutter && Math.abs(t.x - L.x0) > LW + 0.03 && -t.z < HEAD - 0.4 && -t.z > 0) b.gutter = true;
           if (b.gutter && -t.z < DECK_END) { // a real gutter never lets the ball climb back out
             const gc = L.x0 + Math.sign(t.x - L.x0) * (LW + GW / 2), v = b.rb.linvel();
@@ -232,5 +257,5 @@ export function createPhysics(R, LAY, pinProfile, O) {
     return events;
   }
 
-  return { R, world, lanes, makeLane, rack, placePin, holdPin, releasePin, removePin, parkBall, throwBall, standing, pinMoving, pinUpY, step, LAY };
+  return { R, world, lanes, makeLane, setSweep, rack, placePin, holdPin, releasePin, removePin, parkBall, throwBall, standing, pinMoving, pinUpY, step, LAY };
 }

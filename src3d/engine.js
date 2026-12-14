@@ -101,13 +101,13 @@ async function create(opts) {
   /* ---------------- planar reflection on the glossy lane ---------------- */
   const black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
   black.needsUpdate = true;
-  const RU = { reflTex: { value: black }, texMat: { value: new THREE.Matrix4() }, reflK: { value: 0.55 } };
+  const RU = { reflTex: { value: black }, texMat: { value: new THREE.Matrix4() }, reflK: { value: 0.42 } };
   for (const m of reflMats) {
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, RU);
       sh.vertexShader = "uniform mat4 texMat;\nvarying vec4 vRP;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nvRP=texMat*modelMatrix*vec4(transformed,1.0);");
       const inj = `{vec2 ru=vRP.xy/vRP.w;float rough=clamp(roughnessFactor*1.0,0.0,1.0);
-        vec3 rc=texture2D(reflTex,ru).rgb*.30+texture2D(reflTex,ru+vec2(0.,.004)).rgb*.2+texture2D(reflTex,ru-vec2(0.,.004)).rgb*.2+texture2D(reflTex,ru+vec2(0.,.011)).rgb*.15+texture2D(reflTex,ru-vec2(0.,.011)).rgb*.15;
+        vec3 rc=texture2D(reflTex,ru).rgb*.5+texture2D(reflTex,ru+vec2(0.,.0012)).rgb*.25+texture2D(reflTex,ru-vec2(0.,.0012)).rgb*.25;
         float fr=.06+.94*pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),5.);
         outgoingLight=outgoingLight*(1.-.12*reflK)+rc*reflK*fr;}\n`;
       const tag = sh.fragmentShader.includes("#include <opaque_fragment>") ? "#include <opaque_fragment>" : "#include <output_fragment>";
@@ -214,7 +214,7 @@ async function create(opts) {
   scene.add(hemi);
   const deckSpots = [];
   for (const lx of LANES) {
-    const s = new THREE.SpotLight(0xfff0dc, lx === 0 ? 5.5 : 4, 6.5, 0.85, 0.55, 1.2);
+    const s = new THREE.SpotLight(0xfff0dc, lx === 0 ? 2.6 : 2.0, 6.5, 0.85, 0.6, 1.2);
     s.position.set(lx, 0.78, -(LAY.MASK_Y + 0.15));
     s.target.position.set(lx, 0, -(HEAD + 0.45));
     if (lx === 0) {
@@ -245,7 +245,8 @@ async function create(opts) {
   });
   pinGeoLo.translate(-0.25, 0, 0); /* LOD1 sat 25 cm to the side in Blender */
   pinGeoLo.computeBoundingSphere();
-  pinMat.envMapIntensity = 1.0;
+  pinMat.envMapIntensity = 0.65;
+  pinMat.color.setScalar(0.92);
   const pinHi = new THREE.InstancedMesh(pinGeoHi, pinMat, 10);
   const pinLo = new THREE.InstancedMesh(pinGeoLo, pinMat, 20);
   for (const im of [pinHi, pinLo]) { im.castShadow = true; im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(im); }
@@ -278,6 +279,10 @@ async function create(opts) {
     return m;
   }
   if (!ballGeo) ballGeo = new THREE.SphereGeometry(BR, 48, 32);
+  /* phone hand -> where the ball is held/released: never above 0.46 m and never closer than
+     0.6 m behind the foul line, so it sits low in the bowler's view instead of over the sign */
+  const handY = (py) => clamp(py, -0.6, 0.7);
+  const handZ = (pz) => BR + clamp((pz - 0.11) / 0.99, 0, 1) * 0.35;
   const ballCache = new Map();
   const ballMatFor = (col) => { if (!ballCache.has(col)) ballCache.set(col, ballMaterial(col)); return ballCache.get(col); };
   function makeBallMesh(col) {
@@ -311,6 +316,13 @@ async function create(opts) {
   const setterSrc = {};
   setter.scene.traverse((o) => { if (o.isMesh || o.isGroup) setterSrc[o.name] = o; });
   const sweepSrc = setter.scene.getObjectByName("sweep"), deckSrc = setter.scene.getObjectByName("deck");
+  setter.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      if (m.name === "alu") { m.color.setRGB(0.3, 0.31, 0.33); m.metalness = 0.6; m.roughness = 0.55; m.envMapIntensity = 0.5; }
+      if (m.name === "stripe_gold" || m.name === "sweep_face") m.envMapIntensity = 0.4;
+    }
+  });
 
   /* ---------------- physics ---------------- */
   const P = createPhysics(RAPIER, LAY, PROF.profile);
@@ -377,27 +389,36 @@ async function create(opts) {
   }
 
   /* ---------------- pinsetter (driven by the game's own timeline for the main lane) ---------------- */
-  const G2T = (L, gy, gz) => [L.x0, gz, -gy];
+  /* the game's 2D timeline drops the bar 50 cm before the head pin; in 3D it comes down just
+     behind the facade (17.49 m) so pins lying at the front of the deck are caught too */
+  const BAR0 = HEAD - 0.5, BAR1 = 19.67, BAR3 = LAY.MASK_Y + 0.07;
   function pinsetterPose(L, by, bz, D, show) {
+    const y3 = BAR3 + ((by - BAR0) * (BAR1 - BAR3)) / (BAR1 - BAR0);
+    const back = L.lastBy != null && y3 < L.lastBy - 1e-4; /* return stroke: pass over, never push pins forward */
+    L.lastBy = y3;
     L.sweepMesh.visible = L.deckMesh.visible = show;
-    L.sweepMesh.position.set(L.x0, bz, -by);
+    L.sweepMesh.position.set(L.x0, bz, -y3);
     L.deckMesh.position.set(L.x0, D - 0.065, -(HEAD + 1.5 * LAY.ROW));
-    L.sweep.setNextKinematicTranslation({ x: L.x0, y: show ? bz : 6, z: -by });
+    P.setSweep(L, L.x0, show ? bz : 6, -y3, show && !back);
   }
   function beginReset(L, full) {
     L.rsKeep = full ? [] : L.pins.filter((p) => P.standing(L, p));
     L.rsFull = full;
     L.rsRacked = false;
+    L.rsReleased = false;
+    L.lastBy = null;
   }
-  /* lift: how far the deck has raised the kept pins; phaseSet: the deck is bringing pins down */
+  /* lift: how far the deck has raised the kept pins; once released they stay on the deck
+     (the deck going back up must not take them along) */
   function resetUpdate(L, lift, grabbed, setNow, released) {
     if (L.rsFull && setNow && !L.rsRacked) {
       L.rsRacked = true;
       L.pins.forEach((p) => P.holdPin(p, 1.2));
       L.rsKeep = L.pins.slice();
     }
+    if (released && (!L.rsFull || L.rsRacked)) L.rsReleased = true;
     for (const p of L.rsKeep) {
-      if (released) { if (p.kin) P.releasePin(p); continue; }
+      if (L.rsReleased) { if (p.kin) P.releasePin(p); continue; }
       if (grabbed || (L.rsFull && L.rsRacked)) P.holdPin(p, lift);
     }
   }
@@ -407,7 +428,7 @@ async function create(opts) {
       else P.removePin(p);
     }
     L.sweepMesh.visible = L.deckMesh.visible = false;
-    L.sweep.setNextKinematicTranslation({ x: L.x0, y: 6, z: -(HEAD - 0.5) });
+    P.setSweep(L, L.x0, 6, -BAR3, false);
   }
 
   /* ---------------- neighbour lanes: auto bowlers with a short pinsetter cycle ---------------- */
@@ -499,7 +520,7 @@ async function create(opts) {
     rScale = Q === 3 ? 0.5 : Q === 2 ? 0.33 : 0;
     deckSpots[1].castShadow = Q >= 2;
     lanePts.forEach((l, i) => (l.visible = Q >= 2 || i < 2));
-    RU.reflK.value = Q >= 2 ? 0.55 : 0;
+    RU.reflK.value = Q >= 2 ? 0.42 : 0;
     renderer.shadowMap.needsUpdate = true;
     scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); });
     fit();
@@ -542,7 +563,8 @@ async function create(opts) {
     throwBall(g) {
       const a = (g.ang * Math.PI) / 180, sp = g.speed;
       const rollFrac = 0.3, side = -11 * clamp(g.hook, -1, 1) * (sp / 8);
-      P.throwBall(main, { x: g.x, y: Math.max(BR + 0.002, g.z), z: -g.y }, { x: Math.sin(a) * sp, y: g.z > BR + 0.05 ? -0.2 : 0, z: -Math.cos(a) * sp },
+      const rz = g.hand ? handZ(g.z) : BR + 0.002, ry = g.hand ? handY(g.y) : g.y;
+      P.throwBall(main, { x: g.x, y: Math.max(BR + 0.002, rz), z: -ry }, { x: Math.sin(a) * sp, y: rz > BR + 0.05 ? -0.4 : 0, z: -Math.cos(a) * sp },
         { x: (-rollFrac * sp) / BR, y: 0, z: side });
       throwCol = g.color || throwCol;
       main.ballMesh.userData.shell.material = maskTex ? ballMatFor(throwCol) : ballMat0;
@@ -580,7 +602,7 @@ async function create(opts) {
       const aiming = view.phase === "aim";
       if (aiming && !main.ball.live) {
         const h = view.hand && view.hand.on ? view.hand : null;
-        const gx = h ? h.x : view.aimX, gy = h ? h.py : 0.2 - 0.0, gz = h ? Math.max(BR, h.pz) : BR;
+        const gx = h ? h.x : view.aimX, gy = h ? handY(h.py) : 0.2, gz = h ? handZ(h.pz) : BR;
         main.ballMesh.visible = true;
         main.ballMesh.position.set(gx, gz, -gy);
         main.ballMesh.rotation.set(-0.3 + (h ? h.py * 2.5 : 0), 0, 0);

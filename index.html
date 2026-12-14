@@ -2857,7 +2857,7 @@ function tvMain(){
     const sp=3.6+6*clamp(power,0,1),a=clamp(ang,-2.6,2.6)*Math.PI/180;
     const h=G.hand;
     G.ball={x:G.aim.x,y:h.on?clamp(h.py,-2.6,1):.2,z:h.on?Math.max(BR,h.pz):BR,vz:0,vx:Math.sin(a)*sp,vy:Math.cos(a)*sp,hook:clamp(hook,-1,1),gutter:false,gone:false,roll:0,t:0,col:curP().color};
-    if(E3on)E3.throwBall({x:G.ball.x,y:G.ball.y,z:G.ball.z,speed:sp,ang:clamp(ang,-2.6,2.6),hook:G.ball.hook,color:G.ball.col});
+    if(E3on)E3.throwBall({x:G.ball.x,y:G.ball.y,z:G.ball.z,speed:sp,ang:clamp(ang,-2.6,2.6),hook:G.ball.hook,color:G.ball.col,hand:h.on});
     h.on=false;curP().lastX=G.aim.x;
     G.before=G.pins.filter(p=>!p.down&&!p.gone).length;
     G.phase='roll';G.settle=0;$('meter').classList.add('hide');
