@@ -1,9 +1,13 @@
 /* Safar — place & expense forms */
-function parseAmt(s) {
-  s = String(s ?? '').toLowerCase().replace(/[,\s₹$₫€£]/g, ''); if (!s) return 0;
+function parseOne(s) {
   let mult = 1;
   if (/(k)$/.test(s)) { mult = 1e3; s = s.slice(0, -1); } else if (/(m)$/.test(s)) { mult = 1e6; s = s.slice(0, -1); } else if (/(l|lakh)$/.test(s)) { mult = 1e5; s = s.replace(/(l|lakh)$/, ''); }
   const v = parseFloat(s); return isNaN(v) ? 0 : v * mult;
+}
+function parseAmt(s) { // also does quick maths: "14500x4", "1200+850+300", "2k*3"
+  s = String(s ?? '').toLowerCase().replace(/[,\s₹$₫€£]/g, '').replace(/[×✕]/g, 'x'); if (!s) return 0;
+  if (!/[+x*]/.test(s)) return parseOne(s);
+  return round2(s.split('+').filter(Boolean).reduce((sum, term) => sum + term.split(/[x*]/).filter(Boolean).reduce((p, f) => p * parseOne(f), 1), 0));
 }
 function curOptions(sel, extra = []) {
   const t = T(); const m = t?.meta || {};
@@ -86,6 +90,7 @@ const Forms = {
     const t = T(), p = t.places[id]; if (!p || p.del) return;
     const days = tripDays(t.meta), di = days.indexOf(p.day), cat = D.PLACE_CATS[p.cat] || D.PLACE_CATS.sight;
     const dd = Geo.pos && p.lat != null ? dist(Geo.pos, p) : null; const st = p.status || 'pending';
+    const pe = expenses(t).find((e) => e.pid === id);
     const html = `<div class="pd">
       <div class="sh-h"><div class="pd-cat">${cat[0]} ${cat[1]} · ${di >= 0 ? `Day ${di + 1} · ${fmtDay(p.day)}` : 'Wishlist'}${p.time ? ' · ' + p.time : ''}</div>${closeBtn()}</div>
       <h2>${esc(p.name)}</h2>
@@ -95,6 +100,8 @@ const Forms = {
       ${dd != null ? `<p class="mut small">🚶 ${fmtDist(dd)} from you</p>` : ''}
       ${p.cost ? `<p class="small">💰 Est. ${fmtMoney(p.cost, t.meta.local || t.meta.home)}${t.meta.local && t.meta.local !== t.meta.home ? ' ≈ ' + fmtMoney(convert(p.cost, t.meta.local, t.meta.home), t.meta.home) : ''}</p>` : ''}
       ${st === 'done' && p.doneBy ? `<p class="gtxt small">✓ Done by ${esc(member(p.doneBy).name)} · ${ago(p.doneAt)}</p>` : ''}
+      ${pe ? `<button class="pd-exp on" id="pd-exp"><span>💸</span><span class="grow">In expenses · <b>${fmtMoney(pe.a, pe.c)}</b><small>${esc(member(pe.by).name.split(' ')[0])} paid · ${Object.keys(shares(pe)).length > 1 ? 'split ' + Object.keys(shares(pe)).length + ' ways' : 'personal'}</small></span>${ic('chevR', 18)}</button>`
+        : `<button class="pd-exp" id="pd-exp"><span>💸</span><span class="grow">${p.cost ? `Paid here? Split <b>${fmtMoney(p.cost, t.meta.local || t.meta.home)}</b>` : 'Paid here? Add & split'}<small>Who paid + split in one tap</small></span>${ic('plus', 18)}</button>`}
       ${p.lat != null ? `<div class="grid4">
         <button class="act" data-act="nav" data-id="${id}" data-mode="walking"><span>🚶</span>Walk</button>
         <button class="act" data-act="nav" data-id="${id}" data-mode="driving"><span>🚗</span>Drive</button>
@@ -105,6 +112,9 @@ const Forms = {
     const wire = (b) => {
       wireClose(b);
       $('#pd-edit', b).onclick = () => { Sheet.close(); Forms.place(id); };
+      $('#pd-exp', b).onclick = () => { const back = () => Forms.placeDetail(id, true);
+        if (pe) return Forms.expense(pe.id, {}, { onDone: back });
+        Forms.expense(null, { t: p.name, a: p.cost || '', c: t.meta.local || t.meta.home, cat: D.PLACE_EXP[p.cat] || 'other', d: di >= 0 ? p.day : todayIn(t.meta.tz), pid: id }, { onDone: back }); };
       $('#pd-del', b).onclick = async () => { if (await ask('Delete place?', esc(p.name), { ok: 'Delete', danger: true })) { del('p', id); Sheet.close(); } };
       const mv = (dir) => { const list = places().filter((x) => (x.day || '') === (p.day || '')); const i = list.findIndex((x) => x.id === id); const j = i + dir;
         if (j < 0 || j >= list.length) return toast(dir < 0 ? 'Already first' : 'Already last');
@@ -118,33 +128,63 @@ const Forms = {
     Sheet.open(html, { onMount: wire });
   },
 
-  /* ---------- expense add/edit ---------- */
-  expense(id, preset = {}) {
-    const t = T(), m = t.meta, mem = members(t), ex = id ? t.expenses[id] : null;
+  /* ---------- bookings (flight, hotel, visa…) = private ref + shared cost & split ---------- */
+  booking(doc, onDone) {
+    const t = T(); const e = doc && doc.eid && t.expenses[doc.eid] && !t.expenses[doc.eid].del ? doc.eid : null;
+    return this.expense(e, {}, { bk: doc || { type: 'other' }, onDone });
+  },
+
+  /* ---------- expense add/edit (booking mode when opt.bk is set) ---------- */
+  expense(id, preset = {}, opt = {}) {
+    const t = T(), m = t.meta, ex = id ? t.expenses[id] : null; let mem = members(t);
     if (ex && ex.k === 'settle') return this.settleDetail(ex);
+    if (ex && !opt.bk) { const own = t.docs.find((x) => x.eid === id); if (own) opt = { ...opt, bk: own }; } // this phone's booking owns it
+    const isBk = !!opt.bk; const bk = isBk ? { type: 'other', title: '', val: '', ...opt.bk } : null;
+    if (isBk && !D.BOOK_TYPES[bk.type]) bk.type = 'other';
+    if (isBk && !bk.id) bk.id = uid(6);
+    const bkNew = isBk && !t.docs.some((x) => x.id === bk.id);
+    const BT = () => D.BOOK_TYPES[bk.type] || D.BOOK_TYPES.other;
+    const linked = isBk && bk.eid && t.expenses[bk.eid] && !t.expenses[bk.eid].del ? t.expenses[bk.eid] : null;
+    const base = ex || linked;
     const days = tripDays(m), today = todayIn(m.tz);
-    const f = ex ? JSON.parse(JSON.stringify(ex)) : { id: uid(8), c0: now(), k: 'exp', t: '', a: '', c: m.local || m.home, cat: 'food', by: t.meId,
-      sp: { m: 'eq', w: Object.fromEntries(mem.map((x) => [x.id, 1])) }, d: days.includes(today) ? today : today, n: '', ...preset };
+    const f = base ? JSON.parse(JSON.stringify(base)) : { id: uid(8), c0: now(), k: 'exp', t: '', a: '', c: isBk ? m.home : m.local || m.home, cat: 'food', by: t.meId,
+      sp: { m: 'eq', w: Object.fromEntries(mem.map((x) => [x.id, 1])) }, d: isBk ? bk.d || days[0] || today : today, n: '', ...preset };
+    f.pp = false;
     const cats = Object.entries(D.EXP_CATS).map(([k, [e, n, c]]) => `<button type="button" class="chip ${f.cat === k ? 'on' : ''}" data-c="${k}" style="--q:${c}">${e} ${n}</button>`).join('');
-    const payers = mem.map((x) => `<button type="button" class="pchip ${f.by === x.id ? 'on' : ''}" data-p="${x.id}"><span class="av sm" style="--c:${x.color}">${esc(initials(x.name))}</span>${esc(x.id === t.meId ? 'Me' : x.name.split(' ')[0])}</button>`).join('');
+    const types = isBk ? Object.entries(D.BOOK_TYPES).map(([k, [e, n]]) => `<button type="button" class="chip ${bk.type === k ? 'on' : ''}" data-bt="${k}">${e} ${n}</button>`).join('') : '';
     Sheet.open(`
-      <div class="sh-h"><h3>${id ? 'Edit expense' : 'Add expense'}</h3>${closeBtn()}</div>
+      <div class="sh-h"><h3>${isBk ? (bkNew ? 'Add booking' : 'Edit booking') : id ? 'Edit expense' : 'Add expense'}</h3>${closeBtn()}</div>
+      ${isBk ? `<div class="chips wrap" id="bk-type">${types}</div>
+      <label class="fl">Booking name<input id="bk-t" value="${esc(bk.title)}" placeholder="${esc(BT()[4])}"></label>
+      <label class="fl">🔒 <span id="bk-vl">${esc(BT()[5])}</span> · only on this phone<input id="bk-v" value="${esc(bk.val || '')}" placeholder="optional" autocomplete="off"></label>
+      <div class="bk-cost"><b>💰 Price, paid by & split</b><small class="mut">Optional · goes to Money tab for the whole group</small></div>` : ''}
       <div class="amt-box"><input id="ef-a" inputmode="decimal" placeholder="0" value="${f.a}" autocomplete="off"><select id="ef-c">${curOptions(f.c)}</select></div>
+      <div class="seg pp" id="ef-pp"><button type="button" data-pp="0" class="on">Total amount</button><button type="button" data-pp="1">Per person</button></div>
       <div class="amt-prev" id="ef-prev"></div>
-      <label class="fl">What for?<input id="ef-t" value="${esc(f.t)}" placeholder="e.g. Dinner, Grab ride, Tickets"></label>
-      <div class="chips wrap" id="ef-cat">${cats}</div>
-      <div class="fl">Paid by<div class="chips wrap" id="ef-by">${payers}</div></div>
+      ${isBk ? '' : `<label class="fl">What for?<input id="ef-t" value="${esc(f.t)}" placeholder="e.g. Dinner, Grab ride, Tickets"></label>
+      <div class="chips wrap" id="ef-cat">${cats}</div>`}
+      <div class="fl">Paid by<div class="chips wrap" id="ef-by"></div></div>
       <div class="fl">Split<div class="seg" id="ef-m">${[['eq', 'Equally'], ['ex', 'Exact'], ['sh', 'Shares']].map(([k, l]) => `<button type="button" data-m="${k}" class="${f.sp.m === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div id="ef-split" class="split"></div>
-      <div class="row gap"><label class="fl grow">Date<input type="date" id="ef-d" value="${f.d || ''}"></label></div>
-      <label class="fl">Note<input id="ef-n" value="${esc(f.n || '')}" placeholder="optional"></label>
-      <div class="row gap sbar">${id ? `<button class="btn danger ghost" id="ef-del">${ic('trash', 18)}</button>` : ''}<button class="btn pri grow" id="ef-save">${ic('check', 18)} Save expense</button></div>`,
+      <div class="row gap"><label class="fl grow">${isBk ? 'Travel / stay date' : 'Date'}<input type="date" id="ef-d" value="${f.d || ''}"></label></div>
+      ${isBk ? '' : `<label class="fl">Note<input id="ef-n" value="${esc(f.n || '')}" placeholder="optional"></label>`}
+      ${!isBk && f.bk ? `<p class="mut small">${(D.BOOK_TYPES[f.bk] || D.BOOK_TYPES.other)[0]} Added from a booking on someone's phone</p>` : ''}
+      ${!isBk && f.pid && t.places[f.pid] && !t.places[f.pid].del ? `<p class="mut small">📍 From itinerary: ${esc(t.places[f.pid].name)}</p>` : ''}
+      <div class="row gap sbar">${(isBk ? !bkNew : id) ? `<button class="btn danger ghost" id="ef-del">${ic('trash', 18)}</button>` : ''}<button class="btn pri grow" id="ef-save">${ic('check', 18)} ${isBk ? 'Save booking' : 'Save expense'}</button></div>`,
     { full: true, onMount: (b) => {
       wireClose(b);
-      const A = () => parseAmt($('#ef-a', b).value);
-      const rate = () => (ex && ex.c === f.c && ex.r ? ex.r : (rateOf(f.c) ? 1 / rateOf(f.c) : null));
+      const nSel = () => mem.filter((x) => +f.sp.w[x.id] > 0).length;
+      const per = () => f.pp && f.sp.m === 'eq';
+      const A = () => { const v = parseAmt($('#ef-a', b).value); return per() ? round2(v * nSel()) : v; };
+      const rate = () => (base && base.c === f.c && base.r ? base.r : (rateOf(f.c) ? 1 / rateOf(f.c) : null));
+      const renderPayers = () => {
+        $('#ef-by', b).innerHTML = mem.map((x) => `<button type="button" class="pchip ${f.by === x.id ? 'on' : ''}" data-p="${x.id}"><span class="av sm" style="--c:${x.color}">${esc(initials(x.name))}</span>${esc(x.id === t.meId ? 'Me' : x.name.split(' ')[0])}</button>`).join('') +
+          `<button type="button" class="pchip add" data-p="+">${ic('plus', 15)} Person</button>`;
+      };
       const renderSplit = () => {
         const sp = f.sp; const box = $('#ef-split', b);
+        $('#ef-pp', b).style.display = sp.m === 'eq' ? '' : 'none';
+        $$('#ef-pp button', b).forEach((x) => x.classList.toggle('on', (x.dataset.pp === '1') === f.pp));
         box.innerHTML = mem.map((x) => {
           const v = sp.w[x.id];
           const inp = sp.m === 'eq' ? `<span class="tog ${v ? 'on' : ''}">${v ? ic('check', 16) : ''}</span>`
@@ -159,38 +199,72 @@ const Forms = {
         upd();
       };
       const upd = () => {
-        const a = A(), r = rate(), H = m.home;
-        $('#ef-prev', b).innerHTML = f.c === H ? (a ? fmtMoney(a, H) : '&nbsp;') : r ? `${a ? fmtMoney(a, f.c) + ' ≈ <b>' + fmtMoney(a * r, H) + '</b> · ' : ''}<span class="mut">1 ${H} = ${fmtNum(1 / r, 4)} ${f.c} (${rateSrc(f.c)})</span>` : `<span class="rtxt">No rate for ${f.c} — set it in Currency tool</span>`;
+        const raw = $('#ef-a', b).value, v = parseAmt(raw), a = A(), r = rate(), H = m.home, n = nSel();
+        let s = '';
+        if (per() && v) s = `${fmtMoney(v, f.c)} × ${n} ${n === 1 ? 'person' : 'people'} = <b>${fmtMoney(a, f.c)}</b>`;
+        else if (a && /[+x*×]/i.test(raw)) s = `= <b>${fmtMoney(a, f.c)}</b>`;
+        else if (a) s = fmtMoney(a, f.c);
+        if (f.c !== H) s += r ? `${a ? ` ≈ <b>${fmtMoney(a * r, H)}</b>` : ''}${s ? ' · ' : ''}<span class="mut">1 ${H} = ${fmtNum(1 / r, 4)} ${f.c} (${rateSrc(f.c)})</span>` : `${s ? ' · ' : ''}<span class="rtxt">No rate for ${f.c} — set it in Currency tool</span>`;
+        $('#ef-prev', b).innerHTML = s || (isBk ? '<span class="mut">Type the price — or leave empty to save just the details</span>' : '&nbsp;');
         const tmp = { ...f, a, r: r || 0, sp: f.sp }; const sh = shares(tmp);
         mem.forEach((x) => { const el = $(`[data-sv="${x.id}"]`, b); if (el) el.textContent = sh[x.id] ? fmtMoney(sh[x.id] / (r || 1), f.c) : ''; });
         const left = $('#ef-left', b);
-        if (f.sp.m === 'ex') { const sum = mem.reduce((s, x) => s + (+f.sp.w[x.id] || 0), 0); const d = a - sum; left.innerHTML = Math.abs(d) < 0.01 ? '<span class="gtxt">✓ Adds up</span>' : `<span class="${d > 0 ? 'warn' : 'rtxt'}">${d > 0 ? 'Left to assign' : 'Over by'}: ${fmtMoney(Math.abs(d), f.c)}</span>`; }
-        else if (f.sp.m === 'eq') { const n = Object.values(f.sp.w).filter(Boolean).length; left.innerHTML = n ? `<span class="mut">${fmtMoney(a / n, f.c)} each · ${n} ${n > 1 ? 'people' : 'person'}</span>` : '<span class="rtxt">Select at least one person</span>'; }
+        if (f.sp.m === 'ex') { const sum = mem.reduce((s2, x) => s2 + (+f.sp.w[x.id] || 0), 0); const d = a - sum; left.innerHTML = Math.abs(d) < 0.01 ? '<span class="gtxt">✓ Adds up</span>' : `<span class="${d > 0 ? 'warn' : 'rtxt'}">${d > 0 ? 'Left to assign' : 'Over by'}: ${fmtMoney(Math.abs(d), f.c)}</span>`; }
+        else if (f.sp.m === 'eq') left.innerHTML = n ? `<span class="mut">${fmtMoney(a / n, f.c)} each · ${n} ${n > 1 ? 'people' : 'person'}</span>` : '<span class="rtxt">Select at least one person</span>';
         else left.innerHTML = '';
       };
       $('#ef-a', b).addEventListener('input', upd);
       $('#ef-c', b).onchange = (e) => { f.c = e.target.value; upd(); };
-      $('#ef-cat', b).onclick = (e) => { const c = e.target.closest('[data-c]'); if (!c) return; f.cat = c.dataset.c; $$('#ef-cat .chip', b).forEach((x) => x.classList.toggle('on', x === c)); };
-      $('#ef-by', b).onclick = (e) => { const c = e.target.closest('[data-p]'); if (!c) return; f.by = c.dataset.p; $$('#ef-by .pchip', b).forEach((x) => x.classList.toggle('on', x === c)); };
-      $('#ef-m', b).onclick = (e) => { const c = e.target.closest('[data-m]'); if (!c || c.dataset.m === f.sp.m) return; const prev = f.sp.m; f.sp.m = c.dataset.m;
+      $('#ef-pp', b).onclick = (e) => { const c = e.target.closest('[data-pp]'); if (!c) return; f.pp = c.dataset.pp === '1'; renderSplit(); };
+      const cb = $('#ef-cat', b); if (cb) cb.onclick = (e) => { const c = e.target.closest('[data-c]'); if (!c) return; f.cat = c.dataset.c; $$('#ef-cat .chip', b).forEach((x) => x.classList.toggle('on', x === c)); };
+      if (isBk) $('#bk-type', b).onclick = (e) => { const c = e.target.closest('[data-bt]'); if (!c) return; bk.type = c.dataset.bt; $$('#bk-type .chip', b).forEach((x) => x.classList.toggle('on', x === c));
+        $('#bk-t', b).placeholder = BT()[4]; $('#bk-vl', b).textContent = BT()[5]; };
+      $('#ef-by', b).onclick = (e) => { const c = e.target.closest('[data-p]'); if (!c) return;
+        if (c.dataset.p === '+') return Tools.addPerson((rec) => { mem = members(t); f.sp.w[rec.id] = f.sp.m === 'ex' ? 0 : 1; renderPayers(); renderSplit(); });
+        f.by = c.dataset.p; $$('#ef-by .pchip', b).forEach((x) => x.classList.toggle('on', x === c)); };
+      $('#ef-m', b).onclick = (e) => { const c = e.target.closest('[data-m]'); if (!c || c.dataset.m === f.sp.m) return;
+        if (f.pp) { const tot = A(); $('#ef-a', b).value = tot ? String(tot) : ''; f.pp = false; }
+        const prev = f.sp.m; f.sp.m = c.dataset.m;
         const inc = mem.filter((x) => prev === 'eq' ? f.sp.w[x.id] : true);
         if (f.sp.m === 'eq') f.sp.w = Object.fromEntries(mem.map((x) => [x.id, (prev === 'eq' ? f.sp.w[x.id] : (+f.sp.w[x.id] > 0)) ? 1 : 0]));
         else if (f.sp.m === 'sh') f.sp.w = Object.fromEntries(mem.map((x) => [x.id, inc.includes(x) ? 1 : 0]));
         else { const a = A(), n = inc.length || 1; f.sp.w = Object.fromEntries(mem.map((x) => [x.id, inc.includes(x) ? round2(a / n) : 0])); }
         $$('#ef-m button', b).forEach((x) => x.classList.toggle('on', x === c)); renderSplit(); };
-      renderSplit();
-      if (!id) setTimeout(() => $('#ef-a', b).focus(), 350);
-      $('#ef-save', b).onclick = () => {
-        const a = A(); if (!(a > 0)) { toast('Enter an amount'); $('#ef-a', b).focus(); return; }
-        const r = rate(); if (!r) { toast(`Set a rate for ${f.c} first`); return; }
+      renderPayers(); renderSplit();
+      if (!id && !isBk) setTimeout(() => $('#ef-a', b).focus(), 350);
+      const check = (a) => { // → { r, w } or null (with a toast)
+        const r = rate(); if (!r) { toast(`Set a rate for ${f.c} first`); return null; }
         const w = {}; for (const [k, v] of Object.entries(f.sp.w)) if (+v > 0) w[k] = +v;
-        if (!Object.keys(w).length) { toast('Choose who shares this'); return; }
-        if (f.sp.m === 'ex') { const sum = Object.values(w).reduce((s, v) => s + v, 0); if (Math.abs(sum - a) > Math.max(0.01, a * 0.001)) { toast('Exact amounts must add up to the total'); return; } }
-        const cat = D.EXP_CATS[f.cat] || D.EXP_CATS.other;
-        const rec = { ...f, a, r, sp: { m: f.sp.m, w }, t: $('#ef-t', b).value.trim() || cat[1], d: $('#ef-d', b).value, n: $('#ef-n', b).value.trim() };
-        put('e', rec); Sheet.close(); toast(id ? 'Expense updated' : `💸 ${fmtMoney(a, f.c)} added`);
+        if (!Object.keys(w).length) { toast('Choose who shares this'); return null; }
+        if (f.sp.m === 'ex') { const sum = Object.values(w).reduce((s, v) => s + v, 0); if (Math.abs(sum - a) > Math.max(0.01, a * 0.001)) { toast('Exact amounts must add up to the total'); return null; } }
+        return { r, w };
       };
-      if (id) $('#ef-del', b).onclick = async () => { if (await ask('Delete expense?', esc(f.t), { ok: 'Delete', danger: true })) { del('e', id); Sheet.close(); } };
+      const saveDoc = (doc) => { const i = t.docs.findIndex((x) => x.id === doc.id); if (i >= 0) t.docs[i] = doc; else t.docs.push(doc); save(); };
+      const done = () => { Sheet.close(); try { opt.onDone && opt.onDone(); } catch (e) { console.error(e); } };
+      $('#ef-save', b).onclick = async () => {
+        const a = A();
+        if (isBk) {
+          const doc = { id: bk.id, type: bk.type, title: $('#bk-t', b).value.trim() || BT()[3], val: $('#bk-v', b).value.trim(), d: $('#ef-d', b).value, eid: linked ? linked.id : null };
+          if (!(a > 0)) {
+            if (linked) { if (!(await ask('Remove the price?', `${esc(linked.t)} · ${fmtMoney(linked.a, linked.c)} will be removed from Money for everyone.`, { ok: 'Remove', danger: true }))) return; del('e', linked.id); doc.eid = null; }
+            saveDoc(doc); done(); toast(`${BT()[0]} Booking saved`); return;
+          }
+          const ok = check(a); if (!ok) return;
+          const rec = { ...f, a, r: ok.r, sp: { m: f.sp.m, w: ok.w }, cat: BT()[2], t: doc.title, d: doc.d, bk: doc.type }; delete rec.pp;
+          put('e', rec); doc.eid = rec.id; saveDoc(doc); done();
+          toast(`${BT()[0]} ${fmtMoney(a, f.c)} saved · ${Object.keys(ok.w).length > 1 ? 'split ' + Object.keys(ok.w).length + ' ways' : 'personal'}`); return;
+        }
+        if (!(a > 0)) { toast('Enter an amount'); $('#ef-a', b).focus(); return; }
+        const ok = check(a); if (!ok) return;
+        const cat = D.EXP_CATS[f.cat] || D.EXP_CATS.other;
+        const rec = { ...f, a, r: ok.r, sp: { m: f.sp.m, w: ok.w }, t: $('#ef-t', b).value.trim() || cat[1], d: $('#ef-d', b).value, n: $('#ef-n', b).value.trim() }; delete rec.pp;
+        put('e', rec); done(); toast(id ? 'Expense updated' : `💸 ${fmtMoney(a, f.c)} added`);
+      };
+      const dl = $('#ef-del', b);
+      if (dl && isBk) dl.onclick = async () => {
+        if (!(await ask('Delete booking?', linked ? `${esc(bk.title || BT()[3])} and its ${fmtMoney(linked.a, linked.c)} expense (removed from Money for everyone).` : esc(bk.title || BT()[3]), { ok: 'Delete', danger: true }))) return;
+        t.docs = t.docs.filter((x) => x.id !== bk.id); save(); if (linked) del('e', linked.id); done(); };
+      else if (dl) dl.onclick = async () => { if (await ask('Delete expense?', esc(f.t), { ok: 'Delete', danger: true })) { del('e', id); done(); } };
     } });
   },
   settleDetail(e) {

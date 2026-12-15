@@ -1,5 +1,5 @@
 /* Safar — app shell, screens, actions */
-const VERSION = '1.0.2';
+const VERSION = '1.1.0';
 let lastXY = [innerWidth / 2, innerHeight / 2];
 document.addEventListener('pointerdown', (e) => { lastXY = [e.clientX, e.clientY]; }, true);
 
@@ -218,7 +218,9 @@ const App = {
         ${m.budget ? `<div class="bar light"><i style="width:${Math.min(100, (ss.total / m.budget) * 100)}%"></i></div>` : ''}
       </div>
       <div class="seg">${[['list', 'Expenses'], ['bal', 'Balances'], ['stats', 'Stats']].map(([k, l]) => `<button class="${this.moneyTab === k ? 'on' : ''}" data-act="moneyTab" data-k="${k}">${l}</button>`).join('')}</div>`;
-    if (this.moneyTab === 'list') html += this.expList(t);
+    if (this.moneyTab === 'list') html += `<div class="qchips"><small class="mut">Quick add & split</small><div class="chips hscroll">
+        ${[['flight', '✈️ Flight'], ['hotel', '🏨 Hotel']].map(([k, l]) => `<button class="chip bk" data-act="bookForm" data-k="${k}">${l}</button>`).join('')}
+        ${['food', 'transport', 'tickets', 'shopping', 'sim', 'other'].map((k) => { const c = D.EXP_CATS[k]; return `<button class="chip" data-act="expQuick" data-c="${k}">${c[0]} ${k === 'transport' ? 'Ride' : c[1]}</button>`; }).join('')}</div></div>` + this.expList(t);
     else if (this.moneyTab === 'bal') html += this.balView(t, bal);
     else html += this.statsView(t, ss);
     $('#s-money').innerHTML = html;
@@ -233,7 +235,7 @@ const App = {
           if (e.k === 'settle') { const to = Object.keys(e.sp?.w || {})[0]; return `<div class="exp settle" data-act="expForm" data-id="${e.id}"><div class="exp-ic">🤝</div><div class="exp-b"><div class="exp-t">${esc(member(e.by).name)} paid ${esc(member(to).name)}</div><div class="exp-s">Settlement</div></div><div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b></div></div>`; }
           const c = D.EXP_CATS[e.cat] || D.EXP_CATS.other; const n = Object.keys(shares(e)).length;
           return `<div class="exp" data-act="expForm" data-id="${e.id}"><div class="exp-ic" style="--q:${c[2]}">${c[0]}</div>
-            <div class="exp-b"><div class="exp-t">${esc(e.t || c[1])}</div><div class="exp-s">${esc(member(e.by).name)} paid · ${n > 1 ? 'split ' + n : n === 1 && Object.keys(shares(e))[0] === e.by ? 'personal' : 'for ' + esc(member(Object.keys(shares(e))[0]).name)}</div></div>
+            <div class="exp-b"><div class="exp-t">${esc(e.t || c[1])}</div><div class="exp-s">${e.bk ? '📄 ' : e.pid ? '📍 ' : ''}${esc(member(e.by).name)} paid · ${n > 1 ? 'split ' + n : n === 1 && Object.keys(shares(e))[0] === e.by ? 'personal' : 'for ' + esc(member(Object.keys(shares(e))[0]).name)}</div></div>
             <div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b>${e.c !== t.meta.home ? `<small>${fmtMoney(expHome(e), t.meta.home)}</small>` : ''}</div></div>`;
         }).join('');
     }).join('');
@@ -269,7 +271,7 @@ const App = {
     const t = T(), m = t.meta;
     const tiles = [['conv', '💱', 'Currency', 'Live rates + cheat sheet', '#06b6d4'], ['pack', '🧳', 'Packing list', `${t.packing.filter((x) => x.done).length}/${t.packing.length} packed`, '#8b5cf6'],
       ['sos', '🆘', 'Emergency', 'Numbers, embassy, SOS', '#f43f5e'], ['group', '👥', 'Group', t.code ? 'Code ' + t.code.slice(0, 4) + '…' : 'Shared plan & money', '#22c55e'],
-      ['docs', '📄', 'Bookings & docs', 'PNR, hotel, visa notes', '#f59e0b'], ['phr', '🗣️', 'Phrases', D.PHRASES[m.cc]?.name || 'Local language', '#ec4899'],
+      ['docs', '📄', 'Bookings & docs', 'Tickets, hotel — price & split', '#f59e0b'], ['phr', '🗣️', 'Phrases', D.PHRASES[m.cc]?.name || 'Local language', '#ec4899'],
       ['wx', '🌤️', 'Weather & time', 'Forecast, world clock', '#3b82f6'], ['split', '🧮', 'Quick split', 'Split any bill fast', '#14b8a6']];
     $('#s-more').innerHTML = `<header class="hdr"><div><h2>Toolkit</h2><small class="mut">Everything for the trip</small></div><button class="ib" data-act="settings">${ic('more', 20)}</button></header>
       <div class="tools">${tiles.map(([k, e, n, s, c]) => `<button class="tool" data-act="tool" data-k="${k}" style="--q:${c}"><span class="qi">${e}</span><b>${n}</b><small>${esc(s)}</small></button>`).join('')}</div>
@@ -295,6 +297,8 @@ const Act = {
   placeForm: (d) => { Sheet.top()?.wrap.querySelector('.pd') && Sheet.close(); Forms.place(d.id || null, { day: d.day ?? defaultDay() }); },
   placeSheet: (d) => Forms.placeDetail(d.id),
   expForm: (d) => Forms.expense(d.id || null),
+  expQuick: (d) => Forms.expense(null, { cat: d.c }),
+  bookForm: (d) => Forms.booking({ type: d.k || 'flight' }),
   toggleDone: (d) => { const p = T().places[d.id]; setStatus(d.id, p.status === 'done' ? 'pending' : 'done'); },
   setStatus: (d) => { setStatus(d.id, d.st); if (Maps.main) Maps.main.closePopup(); },
   nav: (d) => { const p = T().places[d.id]; if (p && p.lat != null) openExternal(navUrl(p.lat, p.lng, d.mode || 'walking')); },
@@ -330,7 +334,8 @@ const Act = {
       <button data-act="placeForm" data-x="1"><span class="qi" style="--q:#8b5cf6">📍</span><b>Place</b><small>to itinerary</small></button>
       <button data-act="expForm" data-x="1"><span class="qi" style="--q:#f59e0b">💸</span><b>Expense</b><small>split bill</small></button>
       <button data-act="ping" data-x="1"><span class="qi" style="--q:#22c55e">👋</span><b>Ping group</b><small>“I’m here”</small></button>
-      <button data-act="tool" data-k="conv" data-x="1"><span class="qi" style="--q:#06b6d4">💱</span><b>Convert</b><small>currency</small></button></div>`,
+      <button data-act="tool" data-k="conv" data-x="1"><span class="qi" style="--q:#06b6d4">💱</span><b>Convert</b><small>currency</small></button>
+      <button class="wide" data-act="bookForm" data-k="flight" data-x="1"><span class="qi" style="--q:#0ea5e9">✈️</span><span><b>Booking</b><small>flight, hotel, visa — price, who paid & split</small></span></button></div>`,
     { onMount: (b) => b.querySelectorAll('[data-x]').forEach((x) => x.addEventListener('click', () => Sheet.close(), true)) });
   },
   ping: () => Tools.ping(),

@@ -76,8 +76,18 @@ window.SD = (function () {
   const PLACE_CATS = { sight: ['🏛️', 'Sightseeing'], food: ['🍜', 'Food'], stay: ['🏨', 'Stay'], shop: ['🛍️', 'Shopping'],
     nature: ['🌿', 'Nature'], activity: ['🎯', 'Activity'], night: ['🌙', 'Nightlife'], transport: ['✈️', 'Transport'] };
   const EXP_CATS = { food: ['🍜', 'Food', '#f59e0b'], transport: ['🚕', 'Transport', '#06b6d4'], stay: ['🏨', 'Stay', '#8b5cf6'],
-    tickets: ['🎟️', 'Tickets', '#f43f5e'], shopping: ['🛍️', 'Shopping', '#ec4899'], sim: ['📶', 'SIM / Net', '#3b82f6'],
-    health: ['💊', 'Health', '#22c55e'], other: ['🎁', 'Other', '#94a3b8'] };
+    flight: ['✈️', 'Flights', '#0ea5e9'], tickets: ['🎟️', 'Tickets', '#f43f5e'], shopping: ['🛍️', 'Shopping', '#ec4899'], sim: ['📶', 'SIM / Net', '#3b82f6'],
+    visa: ['🛂', 'Visa / Insurance', '#a855f7'], health: ['💊', 'Health', '#22c55e'], other: ['🎁', 'Other', '#94a3b8'] };
+  // booking types: [emoji, label, expense category, default title, title placeholder, ref placeholder]
+  const BOOK_TYPES = {
+    flight: ['✈️', 'Flight', 'flight', 'Flight tickets', 'e.g. Mumbai → Hanoi', 'PNR / booking ref'],
+    hotel: ['🏨', 'Hotel', 'stay', 'Hotel stay', 'e.g. Seashore Hotel, Da Nang', 'Booking no. / confirmation'],
+    visa: ['🛂', 'Visa', 'visa', 'Visa fees', 'e.g. Vietnam e-Visa', 'Application / visa no.'],
+    ins: ['🛡️', 'Insurance', 'visa', 'Travel insurance', 'e.g. Travel insurance', 'Policy no.'],
+    train: ['🚆', 'Train / Bus', 'transport', 'Train / bus tickets', 'e.g. Hanoi → Sapa bus', 'Ticket / PNR no.'],
+    tour: ['🎟️', 'Tour / Activity', 'tickets', 'Tour booking', 'e.g. Ha Long Bay cruise', 'Booking ref'],
+    other: ['📄', 'Other', 'other', 'Booking', 'e.g. Forex card, SIM, airport cab', 'Number / note'] };
+  const PLACE_EXP = { sight: 'tickets', food: 'food', stay: 'stay', shop: 'shopping', nature: 'tickets', activity: 'tickets', night: 'food', transport: 'transport' };
 
   const PACKING = [
     ['📄 Documents', ['Passport (6+ months validity)', 'Visa / e-Visa printout', 'Flight tickets', 'Hotel bookings', 'Travel insurance', 'Forex card / USD cash', 'Aadhaar / PAN copy', 'Passport photos (2)']],
@@ -122,5 +132,5 @@ window.SD = (function () {
   const LIVE_SHARE = false;
   const APP_URL = 'https://kalpeshravariya13579-dot.github.io/dhaasu-bowling/safar/'; // set when hosted (GitHub Pages) — used in invite messages
 
-  return { CUR, SEED, COUNTRY, EMERGENCY, EMBASSY, PHRASES, PLACE_CATS, EXP_CATS, PACKING, SAMPLE_HANOI, WX, COLORS, DAY_COLORS, BROKERS, APP_URL, LIVE_SHARE };
+  return { CUR, SEED, COUNTRY, EMERGENCY, EMBASSY, PHRASES, PLACE_CATS, EXP_CATS, BOOK_TYPES, PLACE_EXP, PACKING, SAMPLE_HANOI, WX, COLORS, DAY_COLORS, BROKERS, APP_URL, LIVE_SHARE };
 })();

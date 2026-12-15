@@ -108,21 +108,43 @@ const Tools = {
     } });
   },
 
-  /* ---------- bookings & docs (local only) ---------- */
+  /* ---------- bookings & docs: refs stay on this phone, price + split go to Money (shared) ---------- */
   docs() {
-    const t = T(); const sug = ['Flight PNR', 'Hotel booking no.', 'Visa / e-Visa no.', 'Insurance policy no.', 'Forex card helpline', 'Emergency contact (home)'];
+    const t = T(), H = t.meta.home;
+    const guess = (s) => (/flight|pnr|air|ticket/i.test(s) ? 'flight' : /hotel|stay|room/i.test(s) ? 'hotel' : /visa/i.test(s) ? 'visa' : /insur|policy/i.test(s) ? 'ins' : /train|bus/i.test(s) ? 'train' : 'other');
+    t.docs.forEach((d) => { if (!d.type) d.type = guess(d.title || ''); });
+    const linkOf = (d) => (d.eid && t.expenses[d.eid] && !t.expenses[d.eid].del ? t.expenses[d.eid] : null);
+    const BT = (k) => D.BOOK_TYPES[k] || D.BOOK_TYPES.other;
+    const costLine = (e) => { const n = Object.keys(shares(e)).length;
+      return `<small class="bk-m">💰 <b>${fmtMoney(e.a, e.c)}</b>${e.c !== H ? ` ≈ ${fmtMoney(expHome(e), H)}` : ''} · ${esc(e.by === t.meId ? 'You' : member(e.by).name.split(' ')[0])} paid · ${n > 1 ? `split ${n} ways` : 'personal'}</small>`; };
     const draw = (b) => {
-      $('#dc-list', b).innerHTML = t.docs.length ? t.docs.map((d) => `<div class="doc"><div class="grow"><small class="mut">${esc(d.title)}</small><b>${esc(d.val)}</b></div><button class="ib sm" data-act="copy" data-v="${esc(d.val)}">${ic('copy', 16)}</button><button class="ib sm" data-del="${d.id}">${ic('trash', 15)}</button></div>`).join('') : '<p class="mut small center">Nothing saved yet</p>';
-      $('#dc-sug', b).innerHTML = sug.filter((s) => !t.docs.some((d) => d.title === s)).map((s) => `<button class="chip" data-s="${esc(s)}">${esc(s)}</button>`).join('');
+      const mineList = t.docs.slice().sort((x, y) => (x.d || '9').localeCompare(y.d || '9'));
+      const others = expenses(t).filter((e) => e.bk && !t.docs.some((d) => d.eid === e.id));
+      const all = mineList.map(linkOf).filter(Boolean).concat(others);
+      const tot = all.reduce((s, e) => s + expHome(e), 0), my = all.reduce((s, e) => s + (shares(e)[t.meId] || 0), 0);
+      $('#dc-sum', b).innerHTML = all.length ? `<div><small>Bookings total</small><b>${fmtMoney(tot, H)}</b></div><div><small>My share</small><b>${fmtMoney(my, H)}</b></div><button class="link" id="dc-money">Money ${ic('chevR', 16)}</button>` : '';
+      $('#dc-sum', b).style.display = all.length ? '' : 'none';
+      $('#dc-list', b).innerHTML = (mineList.length ? mineList.map((d) => { const e = linkOf(d);
+        return `<div class="bkr" data-bk="${d.id}"><span class="bk-ic">${BT(d.type)[0]}</span><div class="grow"><b>${esc(d.title)}</b>${d.d ? `<small class="mut">${fmtDay(d.d)}</small>` : ''}
+          ${d.val ? `<small class="bk-ref">🔒 ${esc(d.val)}</small>` : ''}${e ? costLine(e) : '<small class="bk-add">＋ Add price & split</small>'}</div>
+          ${d.val ? `<button class="ib sm" data-act="copy" data-v="${esc(d.val)}">${ic('copy', 16)}</button>` : ''}</div>`; }).join('')
+        : '<p class="mut small center">No bookings yet — add your flight tickets, hotel, visa…</p>') +
+        (others.length ? `<div class="pk-h mt">From the group</div>` + others.map((e) => `<div class="bkr" data-ex="${e.id}"><span class="bk-ic">${BT(e.bk)[0]}</span><div class="grow"><b>${esc(e.t)}</b>${e.d ? `<small class="mut">${fmtDay(e.d)}</small>` : ''}${costLine(e)}</div></div>`).join('') : '');
     };
-    Sheet.open(`<div class="sh-h"><h3>📄 Bookings & docs</h3>${closeBtn()}</div><p class="mut small">🔒 Saved only on this phone — never synced to the group.</p>
-      <div class="card" id="dc-list"></div><div class="chips wrap" id="dc-sug"></div>
-      <div class="card"><input id="dc-t" placeholder="Title (e.g. Flight PNR)"><input id="dc-v" class="mt" placeholder="Value / number / note"><button class="btn pri full mt" id="dc-add">${ic('plus', 16)} Save</button></div>`,
-    { full: true, onMount: (b) => {
+    Sheet.open(`<div class="sh-h"><h3>📄 Bookings & docs</h3>${closeBtn()}</div>
+      <p class="mut small">Add ticket price + who paid → it's split automatically in Money. 🔒 PNR / numbers stay only on this phone.</p>
+      <div class="card bk-sum" id="dc-sum"></div>
+      <div class="card" id="dc-list"></div>
+      <div class="sec-h"><h3>Add</h3></div>
+      <div class="chips wrap" id="dc-add">${Object.entries(D.BOOK_TYPES).map(([k, [e, n]]) => `<button class="chip" data-t="${k}">${e} ${n}</button>`).join('')}</div>`,
+    { full: true, onMount: (b, entry) => {
       wireClose(b); draw(b);
-      $('#dc-sug', b).onclick = (e) => { const c = e.target.closest('[data-s]'); if (c) { $('#dc-t', b).value = c.dataset.s; $('#dc-v', b).focus(); } };
-      $('#dc-list', b).onclick = (e) => { const d = e.target.closest('[data-del]'); if (d) { t.docs = t.docs.filter((x) => x.id !== d.dataset.del); save(); draw(b); } };
-      $('#dc-add', b).onclick = () => { const ti = $('#dc-t', b).value.trim(), v = $('#dc-v', b).value.trim(); if (!ti || !v) return toast('Fill both fields'); t.docs.push({ id: uid(6), title: ti, val: v }); save(); $('#dc-t', b).value = $('#dc-v', b).value = ''; draw(b); };
+      const off = () => draw(b); listeners.add(off); entry.onClose = () => listeners.delete(off);
+      $('#dc-sum', b).onclick = (e) => { if (e.target.closest('#dc-money')) { Sheet.closeAll(); App.moneyTab = 'list'; App.tab('money'); } };
+      $('#dc-add', b).onclick = (e) => { const c = e.target.closest('[data-t]'); if (c) Forms.booking({ type: c.dataset.t }, () => draw(b)); };
+      $('#dc-list', b).onclick = (e) => { if (e.target.closest('[data-act]')) return;
+        const r = e.target.closest('[data-bk]'); if (r) { const d = t.docs.find((x) => x.id === r.dataset.bk); if (d) Forms.booking(d, () => draw(b)); return; }
+        const x = e.target.closest('[data-ex]'); if (x) Forms.expense(x.dataset.ex, {}, { onDone: () => draw(b) }); };
     } });
   },
 
@@ -261,11 +283,11 @@ const Tools = {
     t.meet = { id: 'mp', lat: p.lat, lng: p.lng, label: 'Near ' + (S.profile.name || 'me'), by: t.meId, u: now() }; save(); Sync.push('mp', t.meet);
     Sync.ping('meet', 'meet here', { lat: p.lat, lng: p.lng }); Maps.refresh(); toast('🚩 Meet point set & shared');
   },
-  addPerson() {
+  addPerson(onAdd) {
     Sheet.open(`<div class="sh-h"><h3>Add person</h3>${closeBtn()}</div><p class="mut small">For friends who don't use the app — so you can split expenses with them. If they join later, they can pick their name.</p>
       <input id="ap-n" placeholder="Name"><button class="btn pri full mt" id="ap-s">${ic('plus', 16)} Add</button>`,
     { onMount: (b) => { wireClose(b); setTimeout(() => $('#ap-n', b).focus(), 300);
-      const add = () => { const n = $('#ap-n', b).value.trim(); if (!n) return; const used = members().map((m) => m.color); put('m', { id: uid(8), name: n, color: D.COLORS.find((c) => !used.includes(c)) || D.COLORS[members().length % D.COLORS.length], manual: true }); Sheet.close(); toast(`👤 ${esc(n)} added`); };
+      const add = () => { const n = $('#ap-n', b).value.trim(); if (!n) return; const used = members().map((m) => m.color); const rec = put('m', { id: uid(8), name: n, color: D.COLORS.find((c) => !used.includes(c)) || D.COLORS[members().length % D.COLORS.length], manual: true }); Sheet.close(); toast(`👤 ${esc(n)} added`); if (typeof onAdd === 'function') onAdd(rec); };
       $('#ap-s', b).onclick = add; $('#ap-n', b).addEventListener('keydown', (e) => e.key === 'Enter' && add()); } });
   },
   join(prefill = '') {

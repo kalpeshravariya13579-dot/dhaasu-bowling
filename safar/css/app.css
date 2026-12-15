@@ -394,3 +394,26 @@ details summary { font-weight: 700; padding: 2px 0 8px; }
   .hscroll { margin: 0; padding-left: 0; padding-right: 0; }
   .sheet { max-width: 640px; margin: 0 auto; }
 }
+
+/* ---------- v1.1: bookings with price & split, quick split ---------- */
+.seg.pp { margin: 10px 0 0; padding: 3px; border-radius: 12px; }
+.seg.pp button { padding: 7px 6px; font-size: 12.5px; }
+.bk-cost { display: flex; flex-direction: column; gap: 2px; margin: 4px 2px 10px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.bk-cost small { font-size: 12px; }
+#bk-type .chip.on { background: var(--pri); color: #fff; }
+.pchip.add { color: var(--pri2); border-style: dashed; padding-left: 10px; }
+.qchips { margin: -4px 0 12px; } .qchips > small { display: block; margin: 0 2px 6px; font-size: 12px; font-weight: 600; }
+.qchips .chips { margin-bottom: 0; } .qchips .chip.bk { border-color: color-mix(in srgb, var(--pri2) 55%, transparent); }
+.bkr { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.bkr:last-child { border-bottom: 0; }
+.bkr .grow > b { display: block; } .bkr small { display: block; font-size: 12.5px; margin-top: 2px; } .bkr small b { display: inline; }
+.bk-ic { width: 40px; height: 40px; flex: none; border-radius: 13px; display: grid; place-items: center; font-size: 20px; background: var(--card2); }
+.bk-ref { color: var(--mut); word-break: break-all; } .bk-m { color: var(--tx); } .bk-add { color: var(--pri2); font-weight: 700; }
+.bk-sum { display: flex; align-items: center; gap: 14px; }
+.bk-sum > div small { display: block; color: var(--mut); font-size: 11.5px; } .bk-sum > div b { font-size: 17px; }
+.bk-sum .link { margin-left: auto; }
+.pd-exp { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; margin: 4px 0 10px; border-radius: 16px; background: var(--card); border: 1px dashed color-mix(in srgb, var(--pri2) 60%, transparent); }
+.pd-exp > span:first-child { font-size: 22px; } .pd-exp small { display: block; color: var(--mut); font-size: 12px; margin-top: 1px; }
+.pd-exp.on { border-style: solid; border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.qa button.wide { grid-column: span 2; flex-direction: row; align-items: center; gap: 12px; }
+.qa button.wide b, .qa button.wide small { display: block; }
