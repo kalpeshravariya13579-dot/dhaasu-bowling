@@ -127,7 +127,8 @@ window.SD = (function () {
 
   const COLORS = ['#8b5cf6', '#06b6d4', '#f43f5e', '#22c55e', '#f59e0b', '#3b82f6', '#ec4899', '#14b8a6', '#a855f7', '#ef4444', '#84cc16', '#0ea5e9'];
   const DAY_COLORS = ['#8b5cf6', '#06b6d4', '#f43f5e', '#22c55e', '#f59e0b', '#3b82f6', '#ec4899', '#14b8a6'];
-  const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt'];
+  // 3 free public brokers — every record is stored (retained) on all of them; any one working is enough
+  const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081'];
   // live location sharing with the group — switched off for now (set true to bring it back)
   const LIVE_SHARE = false;
   const APP_URL = 'https://kalpeshravariya13579-dot.github.io/dhaasu-bowling/safar/'; // set when hosted (GitHub Pages) — used in invite messages

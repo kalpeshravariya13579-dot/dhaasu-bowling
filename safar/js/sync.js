@@ -1,7 +1,13 @@
-/* Safar — group live sync over public MQTT brokers, end-to-end encrypted with the trip code.
-   Every record is a retained message: <base>/<kind>/<id>. AES-GCM key = PBKDF2(trip code). */
+/* Safar — offline-first group sync, end-to-end encrypted with the trip code.
+   • Every phone keeps the WHOLE trip on the phone, so the app works fully with no internet.
+   • A change made offline waits in an outbox (t.outbox) and is sent as soon as any internet comes back.
+   • Each record is a retained message on 2–3 public MQTT brokers (<base>/<kind>/<id>), so a friend who
+     comes online hours later still gets everything — phones never need to be online at the same time.
+   • On every (re)connect a phone downloads every record it is missing, then re-uploads anything a broker
+     lost, so as long as one phone has the data it comes back.  AES-GCM key = PBKDF2(trip code). */
+const SYNC_KINDS = ['meta', 'm', 'p', 'e', 'mp'];
 const Sync = {
-  clients: [], key: null, base: null, tripId: null, seen: {}, status: 'off', healT: null, pings: new Set(), gen: 0,
+  clients: [], key: null, base: null, tripId: null, status: 'off', pings: new Set(), gen: 0, cycle: null, repT: null, dirtyT: null,
 
   brokers() {
     const custom = (S.settings.brokers || '').split(/[\s,]+/).filter(Boolean);
@@ -10,7 +16,8 @@ const Sync = {
   async start() {
     this.stop();
     const t = T(); if (!t || !t.code || !window.mqtt) { this.setStatus('off'); return; }
-    const gen = ++this.gen; this.tripId = t.id; this.seen = {};
+    t.outbox ||= {}; t.syncs ||= {};
+    const gen = ++this.gen; this.tripId = t.id;
     this.setStatus('connecting');
     try { await this.derive(t.code); } catch (e) { console.error(e); this.setStatus('error'); return; }
     if (gen !== this.gen) return;
@@ -18,22 +25,41 @@ const Sync = {
       let c;
       try { c = mqtt.connect(url, { clientId: 'safar_' + uid(10), clean: true, keepalive: 30, reconnectPeriod: 5000, connectTimeout: 12000, protocolVersion: 4 }); }
       catch (e) { console.warn('mqtt', url, e); continue; }
-      c._url = url;
+      c._url = url; c._seen = {};
       c.on('connect', () => {
-        c.subscribe(this.base + '/#', { qos: 1 });
-        this.setStatus(); clearTimeout(this.healT); this.healT = setTimeout(() => this.heal(), 2500);
+        c._seen = {}; c._healed = false; c._t0 = now();
+        c.subscribe(this.base + '/#', { qos: 1 }, () => this.soonHeal(c, 2500));
+        this.setStatus();
       });
-      c.on('message', (topic, payload) => this.onMsg(topic, payload));
+      c.on('message', (topic, payload) => this.onMsg(topic, payload, c));
       ['close', 'offline', 'error', 'reconnect'].forEach((ev) => c.on(ev, () => this.setStatus()));
       this.clients.push(c);
     }
+    this.setStatus();
   },
-  stop() { this.gen++; clearTimeout(this.healT); this.clients.forEach((c) => { try { c.end(true); } catch (e) {} }); this.clients = []; this.key = null; this.setStatus('off'); },
+  stop() { this.gen++; this.clients.forEach((c) => { clearTimeout(c._hT); try { c.end(true); } catch (e) {} }); this.clients = []; this.key = null; this.cycle = null; this.setStatus('off'); },
+  wake() { // internet came back / app reopened → reconnect right away instead of waiting for the retry timer
+    const t = T(); if (!t || !t.code) return;
+    if (!this.clients.length || this.tripId !== t.id) { this.start(); return; }
+    this.clients.forEach((c) => { if (!c.connected && !c.reconnecting) { try { c.reconnect(); } catch (e) {} } });
+    this.setStatus();
+  },
   online() { return this.clients.filter((c) => c.connected).length; },
+  pending(t = T()) { return t && t.code ? Object.keys(t.outbox || {}).length : 0; },
   setStatus(s) {
-    if (!s) s = !this.clients.length ? 'off' : this.online() ? 'live' : 'connecting';
-    if (s !== this.status) { this.status = s; emit('sync'); }
+    if (!s) s = !this.clients.length ? 'off' : this.online() ? 'live' : navigator.onLine === false ? 'offline' : 'connecting';
+    const prev = this.status;
+    if (s === 'live' && prev !== 'live') this.cycle = { pend0: this.pending(), rx: 0, done: false };
+    if (s !== prev) { this.status = s; emit('sync'); }
   },
+  label(t = T()) { // short text for the header pill
+    if (!t || !t.code) return 'Group';
+    const n = this.pending(t);
+    if (this.status === 'live') return n ? `Syncing ${n}` : 'Synced';
+    if (n) return `${n} to sync`;
+    return { offline: 'Offline', connecting: 'Connecting', error: 'Error', off: 'Offline' }[this.status] || 'Offline';
+  },
+  dirty() { clearTimeout(this.dirtyT); this.dirtyT = setTimeout(() => { save(); emit('sync'); }, 150); },
   async derive(code) {
     const enc = new TextEncoder(); code = code.trim().toUpperCase();
     const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('safar|' + code)));
@@ -53,15 +79,25 @@ const Sync = {
     const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12) }, this.key, all.subarray(12));
     return JSON.parse(new TextDecoder().decode(pt));
   },
-  async publish(kind, rec, retain = true) {
-    if (!this.key || !this.online()) return;
+  async publishTo(c, kind, rec, retain = true) {
+    if (!this.key || !c.connected) return;
     try {
-      const payload = await this.enc(rec); const topic = `${this.base}/${kind}/${rec.id}`;
-      this.clients.forEach((c) => c.connected && c.publish(topic, payload, { qos: 1, retain }));
+      const payload = await this.enc(rec);
+      c.publish(`${this.base}/${kind}/${rec.id}`, payload, { qos: 1, retain }, (err) => { if (!err && retain) this.acked(kind, rec, c); });
     } catch (e) { console.warn('publish', e); }
   },
-  push(kind, rec) { const t = T(); if (t && t.code && t.id === this.tripId) this.publish(kind, rec); },
-  async onMsg(topic, payload) {
+  publish(kind, rec, retain = true) { this.clients.forEach((c) => c.connected && this.publishTo(c, kind, rec, retain)); },
+  acked(kind, rec, c) { // a broker confirmed it has this record
+    const k = kind + '/' + rec.id; c._seen[k] = Math.max(c._seen[k] || 0, rec.u || 0);
+    const t = S.trips[this.tripId];
+    if (t && t.outbox && t.outbox[k] && (rec.u || 0) >= t.outbox[k]) { delete t.outbox[k]; this.dirty(); this.soonReport(); }
+  },
+  push(kind, rec) { // called on every local change
+    const t = T(); if (!t || !t.code) return;
+    if (SYNC_KINDS.includes(kind) && rec.u) { (t.outbox ||= {})[kind + '/' + rec.id] = rec.u; this.dirty(); }
+    if (t.id === this.tripId) this.publish(kind, rec);
+  },
+  async onMsg(topic, payload, c) {
     if (!this.key || !topic.startsWith(this.base + '/')) return;
     const [kind, id] = topic.slice(this.base.length + 1).split('/');
     const str = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
@@ -69,16 +105,40 @@ const Sync = {
     let rec; try { rec = await this.dec(str); } catch (e) { return; }
     const t = S.trips[this.tripId]; if (!t) return;
     if (kind === 'x') return this.onPing(rec, t);
-    const k = kind + '/' + id; this.seen[k] = Math.max(this.seen[k] || 0, rec.u || 0);
-    if (applyRemote(t, kind, rec)) { save(); emit(kind === 'l' ? 'locs' : 'data'); }
+    const k = kind + '/' + id;
+    if (c) { c._seen[k] = Math.max(c._seen[k] || 0, rec.u || 0); if (!c._healed) this.soonHeal(c, 1500); }
+    if (kind === 'sy') { if (rec.id !== t.meId && rec.u > ((t.syncs ||= {})[rec.id] || 0)) { t.syncs[rec.id] = rec.u; this.dirty(); } return; }
+    if (t.outbox && t.outbox[k] && (rec.u || 0) >= t.outbox[k]) { delete t.outbox[k]; this.dirty(); }
+    if (applyRemote(t, kind, rec)) { if (this.cycle) this.cycle.rx++; save(); emit(kind === 'l' ? 'locs' : 'data'); this.soonReport(); }
   },
-  heal() { // publish anything we have that the brokers don't (or have older)
+  soonHeal(c, ms) { // wait until the broker has finished sending its stored records, then heal
+    if (c._healed) return; clearTimeout(c._hT);
+    c._hT = setTimeout(() => this.heal(c), Math.max(0, Math.min(ms, (c._t0 || now()) + 15000 - now())));
+  },
+  async heal(c) { // upload every record this broker is missing (offline changes, or data the broker lost)
+    if (c._healed || !c.connected || !this.key) return; c._healed = true; clearTimeout(c._hT);
     const t = S.trips[this.tripId]; if (!t) return;
-    const send = (kind, rec) => { if (!rec || !rec.u) return; const k = kind + '/' + rec.id; if (!(k in this.seen) || rec.u > this.seen[k]) this.publish(kind, rec); };
-    send('meta', { id: 'trip', ...t.meta });
-    for (const k of ['m', 'p', 'e']) Object.values(t[COLL[k]]).forEach((r) => send(k, r));
-    if (t.locs[t.meId]) send('l', t.locs[t.meId]);
-    if (t.meet) send('mp', t.meet);
+    const list = [['meta', { id: 'trip', ...t.meta }]];
+    for (const k of ['m', 'p', 'e']) Object.values(t[COLL[k]]).forEach((r) => list.push([k, r]));
+    if (t.meet) list.push(['mp', t.meet]);
+    if (t.locs[t.meId]) list.push(['l', t.locs[t.meId]]);
+    for (const [kind, rec] of list) {
+      if (!rec || !rec.u) continue;
+      const k = kind + '/' + rec.id, have = c._seen[k] || 0;
+      if (rec.u > have) await this.publishTo(c, kind, rec);
+      else if (t.outbox && t.outbox[k] && have >= t.outbox[k]) delete t.outbox[k];
+    }
+    t.lastSync = now(); await this.publishTo(c, 'sy', { id: t.meId, u: t.lastSync });
+    this.dirty(); this.soonReport();
+  },
+  soonReport() { clearTimeout(this.repT); this.repT = setTimeout(() => this.report(), 2500); },
+  report() { // one toast per "came online" so everyone sees data arrive
+    const cy = this.cycle; if (!cy || cy.done || this.status !== 'live') return;
+    if (this.clients.some((c) => c.connected && !c._healed)) return this.soonReport();
+    cy.done = true; const t = T(); if (t) t.lastSync = now();
+    const sent = Math.max(0, cy.pend0 - this.pending()), got = cy.rx;
+    if (sent || got) toast(`☁️ Synced${sent ? ` · ↑ ${sent} sent` : ''}${got ? ` · ↓ ${got} new` : ''}`, { type: 'info' });
+    emit('sync');
   },
   ping(type, text, extra = {}) {
     const t = T(); const rec = { id: uid(10), type, text, from: t.meId, u: now(), ...extra };

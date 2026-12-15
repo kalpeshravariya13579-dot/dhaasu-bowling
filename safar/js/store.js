@@ -15,7 +15,7 @@ function load() {
   for (const k in d) if (S[k] === undefined) S[k] = d[k];
   S.settings = { ...d.settings, ...S.settings };
   for (const t of Object.values(S.trips)) {
-    t.members ||= {}; t.places ||= {}; t.expenses ||= {}; t.packing ||= []; t.docs ||= []; t.contacts ||= []; t.locs ||= {}; t.phr ||= [];
+    t.members ||= {}; t.places ||= {}; t.expenses ||= {}; t.packing ||= []; t.docs ||= []; t.contacts ||= []; t.locs ||= {}; t.phr ||= []; t.outbox ||= {}; t.syncs ||= {};
   }
   if (S.active && !S.trips[S.active]) S.active = Object.keys(S.trips)[0] || null;
 }

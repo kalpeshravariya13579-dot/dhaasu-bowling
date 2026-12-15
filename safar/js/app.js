@@ -1,5 +1,5 @@
 /* Safar — app shell, screens, actions */
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 let lastXY = [innerWidth / 2, innerHeight / 2];
 document.addEventListener('pointerdown', (e) => { lastXY = [e.clientX, e.clientY]; }, true);
 
@@ -26,7 +26,10 @@ const App = {
     else this.boot();
     setInterval(() => { if (this.cur === 'home') this.render(); }, 60e3);
     if ('serviceWorker' in navigator && !IS_NATIVE && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && T()?.code && !Sync.online()) Sync.start(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) Sync.wake(); });
+    window.addEventListener('online', () => { Sync.wake(); if (T()?.code) toast('📶 Back online — syncing…', { ms: 2000 }); });
+    window.addEventListener('offline', () => { Sync.setStatus(); if (T()?.code) toast('📴 Offline — keep adding, everything saves on this phone', { ms: 3500 }); });
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {} // ask the phone not to clear our saved data
   },
   boot() {
     this.tab(this.cur || 'home', true);
@@ -83,7 +86,7 @@ const App = {
       <header class="hdr">
         <div><div class="hello">Namaste${first ? ', ' + esc(first) : ''} 👋</div>
         <button class="trip-sw" data-act="trips">${esc(m.name)} ${ic('down', 16)}</button></div>
-        <button class="pill s-${Sync.status}" data-act="group">${ic('users', 16)} ${t.code ? ({ live: 'Live', connecting: 'Connecting', off: 'Offline', error: 'Error' })[Sync.status] : 'Group'}</button>
+        <button class="pill s-${Sync.status}${Sync.pending(t) ? ' pend' : ''}" data-act="group">${t.code ? (Sync.status === 'live' && !Sync.pending(t) ? '☁️' : Sync.status === 'live' ? '⏫' : Sync.pending(t) ? '⏳' : '📴') : ic('users', 16)} ${Sync.label(t)}</button>
       </header>
       <div class="hero">
         <div class="hero-l">

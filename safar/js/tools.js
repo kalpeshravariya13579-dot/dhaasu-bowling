@@ -223,17 +223,23 @@ const Tools = {
     }
     const draw = (b) => {
       const mem = members(t);
-      $('#g-st', b).innerHTML = `<span class="dot s-${Sync.status}"></span>${{ live: `Live · ${Sync.online()} server${Sync.online() > 1 ? 's' : ''}`, connecting: 'Connecting…', off: 'Offline', error: 'Error' }[Sync.status]}`;
+      const pend = Sync.pending(t), st = Sync.status, on = Sync.online(), pl = (n) => `${n} change${n > 1 ? 's' : ''}`;
+      const head = st === 'live' ? (pend ? `⏫ Sending ${pl(pend)}…` : '☁️ Everything synced') : pend ? `⏳ ${pl(pend)} saved on this phone` : st === 'connecting' ? '🔄 Connecting…' : '📴 No internet';
+      const sub = st === 'live' ? `${on}/${Sync.clients.length} servers · last sync ${t.lastSync ? ago(t.lastSync) : 'now'}` : `Keep using the app — it syncs by itself when internet is back${t.lastSync ? ' · last sync ' + ago(t.lastSync) : ''}`;
+      $('#g-sync', b).className = 'card sync-card s-' + st + (pend ? ' pend' : '');
+      $('#g-sync', b).innerHTML = `<div class="grow"><b>${head}</b><small class="mut">${sub}</small></div><button class="btn sm ghost" id="g-now">${ic('refresh', 16)} Sync</button>`;
       $('#g-share', b)?.classList.toggle('on', !!t.sharing);
       $('#g-mem', b).innerHTML = mem.map((m) => { const l = t.locs[m.id]; const me = m.id === t.meId; const fresh = l && !l.off && now() - l.ts < 5 * 60e3;
-        const st = m.manual ? 'added manually (no app)' : !D.LIVE_SHARE ? 'in group' : !l || l.off ? 'not sharing location' : `${fresh ? '🟢 live' : '📡 ' + ago(l.ts)}${!me && Geo.pos && l.lat != null ? ' · ' + fmtDist(dist(Geo.pos, l)) + ' away' : ''}`;
+        const st = m.manual ? 'added manually (no app)' : !D.LIVE_SHARE ? (me ? (t.lastSync ? '☁️ synced ' + ago(t.lastSync) : 'not synced yet') : t.syncs?.[m.id] ? '☁️ synced ' + ago(t.syncs[m.id]) : 'in group') : !l || l.off ? 'not sharing location' : `${fresh ? '🟢 live' : '📡 ' + ago(l.ts)}${!me && Geo.pos && l.lat != null ? ' · ' + fmtDist(dist(Geo.pos, l)) + ' away' : ''}`;
         return `<div class="bal"><span class="av" style="--c:${m.color}">${esc(initials(m.name))}${fresh ? '<i></i>' : ''}</span><div class="grow"><b>${esc(m.name)}${me ? ' (you)' : ''}</b><small class="mut">${st}</small></div>
           ${D.LIVE_SHARE && !me && l && !l.off && l.lat != null ? `<button class="btn sm pri" data-find="${m.id}">Find</button>` : ''}${m.manual ? `<button class="ib sm" data-rm="${m.id}">${ic('trash', 15)}</button>` : ''}</div>`; }).join('');
     };
     const invite = () => `🧳 Join my trip "${t.meta.name}" on Safar!\n\n1️⃣ Open the Safar app → "Join friend's trip"\n2️⃣ Enter code: *${t.code}*\n\nWe'll see the same plan & expenses${D.LIVE_SHARE ? ' & each other live on the map 📍' : ' 📋'}${D.APP_URL ? '\n\nApp: ' + D.APP_URL + '#join=' + t.code : ''}`;
     Sheet.open(`<div class="sh-h"><h3>👥 Group</h3>${closeBtn()}</div>
       <div class="code-card"><small>TRIP CODE</small><div class="code">${t.code}</div><div id="g-qr" class="qr"></div>
-        <div class="row gap"><button class="btn ghost grow" id="g-copy">${ic('copy', 16)} Copy</button><button class="btn pri grow" id="g-inv">${ic('share', 16)} Invite</button></div><small class="mut" id="g-st"></small></div>
+        <div class="row gap"><button class="btn ghost grow" id="g-copy">${ic('copy', 16)} Copy</button><button class="btn pri grow" id="g-inv">${ic('share', 16)} Invite</button></div></div>
+      <div class="card sync-card" id="g-sync"></div>
+      <p class="mut small">📴 Works without internet: keep adding places, expenses, bookings. Each phone sends & gets the updates whenever it gets internet — nobody needs to be online together.</p>
       ${D.LIVE_SHARE ? `<button class="toggle-row" id="g-share"><span class="grow"><b>📡 Share my live location</b><small class="mut">Group sees you on the map while the app is open</small></span><span class="sw"><i></i></span></button>` : ''}
       <div class="grid3">
         <button class="act" id="g-ping"><span>👋</span>Ping group</button>
@@ -247,6 +253,9 @@ const Tools = {
       const off = () => draw(b); listeners.add(off); entry.onClose = () => listeners.delete(off);
       try { const q = qrcode(0, 'M'); q.addData(D.APP_URL ? D.APP_URL + '#join=' + t.code : 'SAFAR:' + t.code); q.make(); $('#g-qr', b).innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) {}
       $('#g-copy', b).onclick = async () => { await copyText(t.code); toast('Code copied ✓'); };
+      $('#g-sync', b).onclick = (e) => { if (!e.target.closest('#g-now')) return;
+        if (navigator.onLine === false) return toast('📴 No internet — it will sync automatically when it is back');
+        toast('🔄 Syncing…', { ms: 1500 }); Sync.start(); };
       $('#g-inv', b).onclick = () => shareText(invite());
       if ($('#g-share', b)) $('#g-share', b).onclick = () => { this.toggleShare(); draw(b); };
       $('#g-ping', b).onclick = () => this.ping();
