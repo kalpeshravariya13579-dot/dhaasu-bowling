@@ -1,10 +1,10 @@
 /* Safar — app shell, screens, actions */
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 let lastXY = [innerWidth / 2, innerHeight / 2];
 document.addEventListener('pointerdown', (e) => { lastXY = [e.clientX, e.clientY]; }, true);
 
 const App = {
-  cur: 'home', planDay: 'all', planFilter: 'all', moneyTab: 'list', rq: null, dirty: new Set(),
+  cur: 'home', planDay: 'all', planFilter: 'all', moneyTab: 'list', balUnit: 1, rq: null, dirty: new Set(),
 
   init() {
     load(); this.applyTheme();
@@ -30,6 +30,8 @@ const App = {
     window.addEventListener('online', () => { Sync.wake(); if (T()?.code) toast('📶 Back online — syncing…', { ms: 2000 }); });
     window.addEventListener('offline', () => { Sync.setStatus(); if (T()?.code) toast('📴 Offline — keep adding, everything saves on this phone', { ms: 3500 }); });
     try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {} // ask the phone not to clear our saved data
+    try { I18N.init(); } catch (e) { console.error(e); }
+    try { Native.init(); } catch (e) { console.error(e); }
   },
   boot() {
     this.tab(this.cur || 'home', true);
@@ -79,7 +81,7 @@ const App = {
   /* ---------------- HOME ---------------- */
   renderHome() {
     const t = T(), m = t.meta, st = tripStatus(t), ps = places(t), done = ps.filter((p) => p.status === 'done').length, tot = ps.length;
-    const pct = tot ? Math.round((done * 100) / tot) : 0, mem = members(t), days = tripDays(m);
+    const pct = tot ? Math.round((done * 100) / tot) : 0, mem = people(t), days = tripDays(m);
     const C = 2 * Math.PI * 34, first = (S.profile.name || '').split(' ')[0];
     const flag = D.CUR[m.local]?.[1] || '🌍';
     $('#home-top').innerHTML = `
@@ -123,6 +125,10 @@ const App = {
     } else if (tot) html += `<div class="card next done-all"><div class="big-e">🏆</div><b>All places covered!</b><small class="mut">Add more from the Plan tab.</small></div>`;
     else html += `<div class="card empty"><div class="big-e">🗺️</div><b>No places yet</b><small class="mut">Add places you want to visit — they show on the map and you can tick them off.</small><button class="btn pri" data-act="placeForm">${ic('plus', 18)} Add first place</button></div>`;
 
+    html = Head.card(t) + html;
+    const hotel = Bookings.tonight(t); if (hotel) html += `<div class="card row-card" data-act="bookingDriver" data-id="${hotel.id}"><span class="big-e">🏨</span><div class="grow"><small class="mut">TONIGHT</small><b>${esc(hotel.title)}</b></div><span class="btn sm pri">🚕 Driver card</span></div>`;
+    html += this.todayCard(t);
+    html += Board.homeCard(t);
     html += `<div class="grid2">
       <div class="card tile" data-act="tab" data-t="money"><div class="lbl">TRIP SPEND</div><div class="tv">${fmtMoney(ss.total, m.home)}</div>
         <small class="${b.net > 0.5 ? 'gtxt' : b.net < -0.5 ? 'rtxt' : 'mut'}">${b.net > 0.5 ? 'You get back ' + fmtMoney(b.net, m.home) : b.net < -0.5 ? 'You owe ' + fmtMoney(-b.net, m.home) : 'All settled ✓'}</small>
@@ -161,12 +167,18 @@ const App = {
       if (this.planDay === 'all' && sec === 'w' && !list.length) continue;
       html += `<div class="day" style="--dc:${dc}">
         <div class="day-h"><div><b>${sec === 'w' ? '☆ Wishlist / Ideas' : `Day ${di + 1}`}</b>${sec !== 'w' ? `<small>${fmtDay(sec, { weekday: 'long', day: 'numeric', month: 'short' })}${sec === today ? ' · TODAY' : ''}</small>` : '<small>Not scheduled yet</small>'}</div>
-          <div class="row"><span class="cnt">${dn}/${list.length}</span>${list.length > 1 && sec !== 'w' ? `<button class="ib sm" data-act="sortDay" data-d="${sec}" title="Sort by time">${ic('sort', 16)}</button>` : ''}<button class="ib sm" data-act="mapDay" data-d="${sec}">${ic('map', 16)}</button><button class="ib sm" data-act="placeForm" data-day="${sec === 'w' ? '' : sec}">${ic('plus', 16)}</button></div></div>
+          <div class="row"><span class="cnt">${dn}/${list.length}</span>${sec !== 'w' ? `<button class="ib sm" data-act="diary" data-d="${sec}" title="Diary & photos">📔</button>` : ''}${list.length > 1 && sec !== 'w' ? `<button class="ib sm" data-act="sortDay" data-d="${sec}" title="Sort by time">${ic('sort', 16)}</button>` : ''}<button class="ib sm" data-act="mapDay" data-d="${sec}">${ic('map', 16)}</button><button class="ib sm" data-act="placeForm" data-day="${sec === 'w' ? '' : sec}">${ic('plus', 16)}</button></div></div>
         <div class="bar"><i style="width:${list.length ? (dn / list.length) * 100 : 0}%"></i></div>
-        <div class="tl-list">${shown.map((p, i) => this.tlItem(p, list.indexOf(p) + 1)).join('') || `<div class="tl-empty" data-act="placeForm" data-day="${sec === 'w' ? '' : sec}">${list.length ? 'Nothing in this filter' : '+ Add a place for this day'}</div>`}</div>
+        ${sec !== 'w' ? Bookings.events(t, sec).map((ev) => `<div class="tl-ev" data-act="bookingOpen" data-id="${ev.b.id}"><span>${ev.e}</span>${ev.tm ? `<b>${ev.tm}</b>` : ''}<span class="grow">${esc(ev.txt)}</span>${ev.b.type === 'hotel' && (ev.b.addr || ev.b.vi) ? '<small>🚕</small>' : ''}</div>`).join('') : ''}
+        <div class="tl-list">${shown.map((p, i) => (i ? this.legBetween(shown[i - 1], p) : '') + this.tlItem(p, list.indexOf(p) + 1)).join('') || `<div class="tl-empty" data-act="placeForm" data-day="${sec === 'w' ? '' : sec}">${list.length ? 'Nothing in this filter' : '+ Add a place for this day'}</div>`}</div>
       </div>`;
     }
     $('#s-plan').innerHTML = html;
+  },
+  legBetween(a, b) { // #20 rough distance & travel time between two stops (no internet needed)
+    if (a.lat == null || b.lat == null) return ''; const d = (dist(a, b) || 0) * 1.3; if (d < 60) return '';
+    const walk = Math.round(d / 80), car = Math.round(d / 330 + 4);
+    return `<div class="tl-leg" data-act="legNav" data-a="${a.id}" data-b="${b.id}">${d < 1600 ? `🚶 ${walk} min` : `🚗 ~${car} min`} · ${fmtDist(d)}${d >= 1600 && d < 3500 ? ` <span class="mut">(walk ${walk} min)</span>` : ''}</div>`;
   },
   tlItem(p, n) {
     const cat = D.PLACE_CATS[p.cat] || D.PLACE_CATS.sight; const dd = Geo.pos && p.lat != null ? dist(Geo.pos, p) : null; const t = T();
@@ -198,7 +210,7 @@ const App = {
         <button class="ib glass ${t.code ? (Sync.status === 'live' ? 'green' : '') : ''}" data-act="group" title="Group">${ic('users', 20)}</button>
       </div>
       ${!D.LIVE_SHARE ? '' : t.code ? `<div class="map-people hscroll">
-        <button class="mp-me glass ${t.sharing ? 'on' : ''}" data-act="toggleShare"><span class="dot"></span>${t.sharing ? 'Sharing live' : 'Share my location'}</button>
+        <button class="mp-me glass ${t.sharing ? 'on' : ''}" data-act="toggleShare"><span class="dot"></span>${t.sharing ? (t.sharing === 'saver' ? 'Sharing · saver' : 'Sharing live') : 'Share my location'}</button>
         ${friends.map(([id, l]) => { const m = member(id); const fresh = now() - l.ts < 5 * 60e3;
           return `<button class="mp glass" data-act="findMember" data-id="${id}"><span class="av" style="--c:${m.color}">${esc(initials(m.name))}${fresh ? '<i></i>' : ''}</span><span><b>${esc(m.name.split(' ')[0])}</b><small>${Geo.pos ? fmtDist(dist(Geo.pos, l)) + ' · ' : ''}${ago(l.ts)}</small></span></button>`; }).join('')}
         ${!friends.length ? `<span class="glass mp-hint">Friends appear here when they share location</span>` : ''}
@@ -209,10 +221,10 @@ const App = {
 
   /* ---------------- MONEY ---------------- */
   renderMoney() {
-    const t = T(), m = t.meta, ss = spendStats(t), bal = balances(t), my = bal[t.meId] || { net: 0, spent: 0 }, mem = members(t);
+    const t = T(), m = t.meta, ss = spendStats(t), bal = balances(t), my = bal[t.meId] || { net: 0, spent: 0 }, ppl = people(t);
     const loc = m.local && m.local !== m.home ? convert(ss.total, m.home, m.local) : null;
-    let html = `<header class="hdr"><div><h2>Money</h2><small class="mut">${ss.count} expenses · ${mem.length} people</small></div>
-      <div class="row gap"><button class="ib" data-act="shareMoney">${ic('share', 20)}</button><button class="ib pri" data-act="expForm">${ic('plus', 20)}</button></div></header>
+    let html = `<header class="hdr"><div><h2>Money</h2><small class="mut">${ss.count} expenses · ${ppl.length} people</small></div>
+      <div class="row gap"><button class="ib" data-act="moneyShare">${ic('share', 20)}</button><button class="ib pri" data-act="expForm">${ic('plus', 20)}</button></div></header>
       <div class="money-hero">
         <div class="lbl">TOTAL TRIP SPEND</div><div class="mh-v">${fmtMoney(ss.total, m.home)}</div>
         ${loc != null ? `<div class="mh-l">≈ ${fmtMoney(loc, m.local)}</div>` : ''}
@@ -220,39 +232,53 @@ const App = {
         <div data-act="budget"><small>Budget</small><b>${m.budget ? fmtMoney(m.budget - ss.total, m.home) + ' left' : 'Set ›'}</b></div></div>
         ${m.budget ? `<div class="bar light"><i style="width:${Math.min(100, (ss.total / m.budget) * 100)}%"></i></div>` : ''}
       </div>
-      <div class="seg">${[['list', 'Expenses'], ['bal', 'Balances'], ['stats', 'Stats']].map(([k, l]) => `<button class="${this.moneyTab === k ? 'on' : ''}" data-act="moneyTab" data-k="${k}">${l}</button>`).join('')}</div>`;
+      <div class="seg">${[['list', 'Expenses'], ['bal', 'Balances'], ['stats', 'Stats'], ['mine', 'Mine']].map(([k, l]) => `<button class="${this.moneyTab === k ? 'on' : ''}" data-act="moneyTab" data-k="${k}">${l}</button>`).join('')}</div>`;
     if (this.moneyTab === 'list') html += `<div class="qchips"><small class="mut">Quick add & split</small><div class="chips hscroll">
         ${[['flight', '✈️ Flight'], ['hotel', '🏨 Hotel']].map(([k, l]) => `<button class="chip bk" data-act="bookForm" data-k="${k}">${l}</button>`).join('')}
-        ${['food', 'transport', 'tickets', 'shopping', 'sim', 'other'].map((k) => { const c = D.EXP_CATS[k]; return `<button class="chip" data-act="expQuick" data-c="${k}">${c[0]} ${k === 'transport' ? 'Ride' : c[1]}</button>`; }).join('')}</div></div>` + this.expList(t);
+        ${['food', 'transport', 'tickets', 'shopping', 'sim', 'other'].map((k) => { const c = D.EXP_CATS[k]; return `<button class="chip" data-act="expQuick" data-c="${k}">${c[0]} ${k === 'transport' ? 'Ride' : c[1]}</button>`; }).join('')}
+        <button class="chip" data-act="persForm">🔒 Only me</button></div></div>` + this.expList(t);
     else if (this.moneyTab === 'bal') html += this.balView(t, bal);
+    else if (this.moneyTab === 'mine') html += this.mineView(t, bal);
     else html += this.statsView(t, ss);
     $('#s-money').innerHTML = html;
   },
   expList(t) {
     const list = expenses(t); if (!list.length) return `<div class="card empty"><div class="big-e">💸</div><b>No expenses yet</b><small class="mut">Add what you spend — in any currency. Splits & who-owes-whom are calculated automatically.</small><button class="btn pri" data-act="expForm">${ic('plus', 18)} Add expense</button></div>`;
     const g = {}; list.forEach((e) => (g[e.d || '—'] ||= []).push(e)); const days = tripDays(t.meta);
+    const nm = (id) => (id === 'kitty' ? '🏦 Kitty' : member(id).name);
     return Object.entries(g).map(([d, l]) => {
       const di = days.indexOf(d); const tot = l.filter((e) => e.k !== 'settle').reduce((s, e) => s + expHome(e), 0);
       return `<div class="eg-h"><b>${d === '—' ? 'No date' : fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' })}${di >= 0 ? ` · Day ${di + 1}` : ''}</b><small>${fmtMoney(tot, t.meta.home)}</small></div>` +
         l.map((e) => {
-          if (e.k === 'settle') { const to = Object.keys(e.sp?.w || {})[0]; return `<div class="exp settle" data-act="expForm" data-id="${e.id}"><div class="exp-ic">🤝</div><div class="exp-b"><div class="exp-t">${esc(member(e.by).name)} paid ${esc(member(to).name)}</div><div class="exp-s">Settlement</div></div><div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b></div></div>`; }
-          const c = D.EXP_CATS[e.cat] || D.EXP_CATS.other; const n = Object.keys(shares(e)).length;
+          if (e.k === 'settle') { const to = Object.keys(e.sp?.w || {})[0]; return `<div class="exp settle" data-act="expForm" data-id="${e.id}"><div class="exp-ic">${to === 'kitty' || e.by === 'kitty' ? '🏦' : '🤝'}</div><div class="exp-b"><div class="exp-t">${esc(nm(e.by))} → ${esc(nm(to))}</div><div class="exp-s">${to === 'kitty' ? 'Put in kitty' : e.by === 'kitty' ? 'Kitty return' : 'Settlement'}</div></div><div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b></div></div>`; }
+          const c = D.EXP_CATS[e.cat] || D.EXP_CATS.other; const sh = Object.keys(shares(e)); const n = sh.length;
           return `<div class="exp" data-act="expForm" data-id="${e.id}"><div class="exp-ic" style="--q:${c[2]}">${c[0]}</div>
-            <div class="exp-b"><div class="exp-t">${esc(e.t || c[1])}</div><div class="exp-s">${e.bk ? '📄 ' : e.pid ? '📍 ' : ''}${esc(member(e.by).name)} paid · ${n > 1 ? 'split ' + n : n === 1 && Object.keys(shares(e))[0] === e.by ? 'personal' : 'for ' + esc(member(Object.keys(shares(e))[0]).name)}</div></div>
+            <div class="exp-b"><div class="exp-t">${esc(e.t || c[1])}</div><div class="exp-s">${e.bk ? '📄 ' : e.pid ? '📍 ' : ''}${Photos.has(t, e.id) ? '📷 ' : ''}${esc(nm(e.by))} paid · ${e.sp?.u ? '👫 by couple' : e.sp?.it ? '🧾 items' : n > 1 ? 'split ' + n : n === 1 && sh[0] === e.by ? 'personal' : 'for ' + esc(nm(sh[0]))}</div></div>
             <div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b>${e.c !== t.meta.home ? `<small>${fmtMoney(expHome(e), t.meta.home)}</small>` : ''}</div></div>`;
         }).join('');
     }).join('');
   },
   balView(t, bal) {
-    const H = t.meta.home, mem = members(t), plan = settlePlan(bal);
-    let h = `<div class="card">${mem.map((m) => { const b = bal[m.id] || { paid: 0, share: 0, net: 0 };
-      return `<div class="bal"><span class="av" style="--c:${m.color}">${esc(initials(m.name))}</span><div class="grow"><b>${esc(m.name)}${m.id === t.meId ? ' (you)' : ''}</b><small class="mut">paid ${fmtMoney(b.paid, H)} · share ${fmtMoney(b.share, H)}</small></div>
-        <b class="${b.net > 0.5 ? 'gtxt' : b.net < -0.5 ? 'rtxt' : 'mut'}">${b.net > 0.5 ? '+' : ''}${Math.abs(b.net) < 0.5 ? '✓' : fmtMoney(b.net, H)}</b></div>`; }).join('')}
+    const H = t.meta.home, ppl = people(t), hasU = ppl.some((p) => p.unit), byU = hasU && this.balUnit;
+    const rows = byU ? Object.entries(balancesByUnit(bal, t)).map(([k, x]) => ({ key: k, name: unitName(k, t), x, color: member(units(t)[k]?.[0] || k).color, mine: unitKey(me(t)) === k }))
+      : ppl.map((p) => ({ key: p.id, name: p.name + (p.id === t.meId ? ' (you)' : ''), x: bal[p.id] || { paid: 0, share: 0, net: 0 }, color: p.color, p, mine: p.id === t.meId }));
+    let h = Kitty.card(t);
+    h += `<div class="row gap mini bal-tools">${hasU ? `<div class="seg sm grow">${[[0, '👤 Person'], [1, '👫 Couple']].map(([k, l]) => `<button data-act="balUnit" data-k="${k}" class="${(+!!byU) === k ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}<button class="btn ghost sm" data-act="couples">👫 ${hasU ? 'Edit couples' : 'Make couples'}</button></div>`;
+    h += `<div class="card">${rows.map((r) => `<div class="bal" ${r.p ? `data-act="upiEdit" data-id="${r.p.id}"` : ''}><span class="av" style="--c:${r.color}">${esc(byU ? '👫' : initials(r.p ? r.p.name : r.name))}</span><div class="grow"><b>${esc(r.name)}</b><small class="mut">paid ${fmtMoney(r.x.paid, H)} · share ${fmtMoney(r.x.share, H)}${r.x.kitty ? ` · 🏦 ${fmtMoney(r.x.kitty, H)}` : ''}${r.p?.upi ? ' · 💳 UPI' : ''}</small></div>
+        <b class="${r.x.net > 0.5 ? 'gtxt' : r.x.net < -0.5 ? 'rtxt' : 'mut'}">${r.x.net > 0.5 ? '+' : ''}${Math.abs(r.x.net) < 0.5 ? '✓' : fmtMoney(r.x.net, H)}</b></div>`).join('')}
       <button class="btn ghost full" data-act="addPerson">${ic('plus', 16)} Add person</button></div>`;
+    const plan = settlePlan(byU ? balancesByUnit(bal, t) : bal);
+    const myUnit = unitKey(me(t));
+    const pick = (key, prefMe) => (byU ? (units(t)[key] || [key]).slice().sort((a, b) => (a === t.meId ? -1 : b === t.meId ? 1 : 0))[0] : key); // a real person in a unit
+    const payee = (key) => (byU ? (units(t)[key] || [key]).map((id) => t.members[id]).find((x) => x?.upi)?.id || pick(key) : key);
     h += `<div class="sec-h"><h3>Settle up</h3><small class="mut">fewest payments</small></div>`;
-    h += plan.length ? plan.map((x) => `<div class="card settle-row"><span class="av" style="--c:${member(x.from).color}">${esc(initials(member(x.from).name))}</span><div class="grow"><b>${esc(member(x.from).name)}</b> pays <b>${esc(member(x.to).name)}</b><div class="tv">${fmtMoney(x.amt, H)}</div>${t.meta.local && t.meta.local !== H ? `<small class="mut">≈ ${fmtMoney(convert(x.amt, H, t.meta.local), t.meta.local)}</small>` : ''}</div>
-      <button class="btn ok sm" data-act="settle" data-from="${x.from}" data-to="${x.to}" data-amt="${x.amt}">Paid ✓</button></div>`).join('')
+    h += plan.length ? plan.map((x) => { const from = pick(x.from), to = payee(x.to), iPay = byU ? x.from === myUnit : x.from === t.meId, iGet = byU ? x.to === myUnit : x.to === t.meId;
+      const nmF = byU ? unitName(x.from, t) : member(x.from).name, nmT = byU ? unitName(x.to, t) : member(x.to).name; const upi = member(to).upi && H === 'INR';
+      return `<div class="card settle-row"><span class="av" style="--c:${member(from).color}">${esc(byU ? '👫' : initials(nmF))}</span><div class="grow"><b>${esc(nmF)}</b> pays <b>${esc(nmT)}</b><div class="tv">${fmtMoney(x.amt, H)}</div>${t.meta.local && t.meta.local !== H ? `<small class="mut">≈ ${fmtMoney(convert(x.amt, H, t.meta.local), t.meta.local)}</small>` : ''}
+        <div class="row gap mini">${iPay ? (upi ? `<button class="btn pri sm" data-act="upiPay" data-from="${from}" data-to="${to}" data-amt="${x.amt}">💳 Pay via UPI</button>` : H === 'INR' ? `<button class="link" data-act="upiEdit" data-id="${to}">+ Add ${esc(member(to).name.split(' ')[0])}'s UPI</button>` : '') : ''}${iGet ? `<button class="btn ghost sm" data-act="upiAsk" data-from="${from}" data-amt="${x.amt}">💬 Ask</button>` : ''}</div></div>
+        <button class="btn ok sm" data-act="settle" data-from="${from}" data-to="${to}" data-amt="${x.amt}">Paid ✓</button></div>`; }).join('')
       : `<div class="card empty small"><div class="big-e">🤝</div><b>Everyone is settled</b></div>`;
+    if (H === 'INR' && !me(t).upi) h += `<button class="btn ghost full" data-act="upiEdit" data-id="${t.meId}">💳 Add my UPI ID — friends pay you in one tap</button>`;
     return h;
   },
   statsView(t, ss) {
@@ -266,7 +292,28 @@ const App = {
       <div class="sec-h"><h3>Per day</h3><small class="mut">avg ${fmtMoney(ss.total / Math.max(1, days.length), H)}</small></div>
       <div class="card bars">${days.map(([d, v]) => `<div class="bc"><small>${fmtShort(v, H)}</small><i style="height:${(v / mx) * 100}%"></i><span>${d === '—' ? '—' : td.indexOf(d) >= 0 ? 'D' + (td.indexOf(d) + 1) : fmtDay(d, { day: 'numeric', month: 'short' })}</span></div>`).join('')}</div>
       <div class="sec-h"><h3>Per person</h3></div>
-      <div class="card">${members(t).map((m) => { const v = bal[m.id]?.spent || 0; return `<div class="leg"><span class="av sm" style="--c:${m.color}">${esc(initials(m.name))}</span>${esc(m.name)}<span class="grow"></span><b>${fmtMoney(v, H)}</b></div><div class="bar thin"><i style="width:${(v / ss.total) * 100}%;background:${m.color}"></i></div>`; }).join('')}</div>`;
+      <div class="card">${people(t).map((m) => { const v = bal[m.id]?.spent || 0; return `<div class="leg"><span class="av sm" style="--c:${m.color}">${esc(initials(m.name))}</span>${esc(m.name)}<span class="grow"></span><b>${fmtMoney(v, H)}</b></div><div class="bar thin"><i style="width:${(v / ss.total) * 100}%;background:${m.color}"></i></div>`; }).join('')}</div>
+      <button class="btn ghost full" data-act="report">📊 Download Excel report</button>`;
+  },
+  mineView(t, bal) {
+    const H = t.meta.home, my = bal[t.meId] || { spent: 0 }; const pl = Object.values(t.pexp).filter((e) => !e.del).sort((a, b) => (b.d || '').localeCompare(a.d || '') || b.c0 - a.c0);
+    const pt = pl.reduce((s, e) => s + expHome(e), 0);
+    let h = `<div class="card mine-sum"><div><small>My share (group)</small><b>${fmtMoney(my.spent, H)}</b></div><div><small>Only me</small><b>${fmtMoney(pt, H)}</b></div><div><small>My total</small><b>${fmtMoney(my.spent + pt, H)}</b></div></div>`;
+    h += `<div class="sec-h"><h3>👛 My wallet</h3><button class="link" data-act="walletMove">${ic('plus', 15)} Add / ATM / Count</button></div><div class="card">` +
+      Wallet.list(t).map((w) => { const v = Wallet.bal(t, w.id); return `<div class="bal" data-act="walletMove" data-to="${w.id}"><span class="big-e">${w.e}</span><div class="grow"><b>${esc(w.name)}</b>${w.cur !== H ? `<small class="mut">≈ ${fmtMoney(convert(v, w.cur, H) || 0, H)}</small>` : ''}</div><b class="${v < 0 ? 'rtxt' : ''}">${fmtMoney(v, w.cur)}</b></div>`; }).join('') +
+      `<small class="mut">Only on this phone. Choose "Paid with" when you add an expense and it's taken from here.</small></div>`;
+    const tx = t.wallet.tx.slice(-5).reverse(); const wn = (id) => Wallet.list(t).find((w) => w.id === id);
+    if (tx.length) h += `<div class="card small">${tx.map((x) => `<div class="leg"><span>${x.from ? '🏧' : x.note === 'Counted' ? '🔢' : '➕'}</span><span class="grow">${x.from ? `${esc(wn(x.from)?.name || '')} → ` : ''}${esc(wn(x.to)?.name || '')}${x.note && x.note !== 'Counted' ? ` · <span class="mut">${esc(x.note)}</span>` : ''}</span><b>${x.ato >= 0 ? '+' : ''}${fmtMoney(x.ato, wn(x.to)?.cur || H)}</b></div>`).join('')}</div>`;
+    h += `<div class="sec-h"><h3>🔒 Only-me expenses</h3><button class="link" data-act="persForm">${ic('plus', 15)} Add</button></div>`;
+    h += pl.length ? pl.map((e) => { const c = D.EXP_CATS[e.cat] || D.EXP_CATS.other; return `<div class="exp" data-act="expForm" data-id="${e.id}"><div class="exp-ic" style="--q:${c[2]}">${c[0]}</div><div class="exp-b"><div class="exp-t">${esc(e.t)}</div><div class="exp-s">${fmtDay(e.d)}${e.pw && wn(e.pw) ? ' · ' + wn(e.pw).e + ' ' + esc(wn(e.pw).name) : ''}</div></div><div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b>${e.c !== H ? `<small>${fmtMoney(expHome(e), H)}</small>` : ''}</div></div>`; }).join('')
+      : `<div class="card empty small"><b>Shopping for home, gifts…</b><small class="mut">Things you don't split. Never shared with the group.</small></div>`;
+    return h;
+  },
+  todayCard(t) { // #15 today's money at a glance
+    const d = todayIn(t.meta.tz), H = t.meta.home; const l = expenses(t).filter((e) => e.d === d && e.k !== 'settle'); const pl = Object.values(t.pexp).filter((e) => !e.del && e.d === d);
+    if (!l.length && !pl.length) return '';
+    const tot = l.reduce((s, e) => s + expHome(e), 0), mine = l.reduce((s, e) => s + (shares(e)[t.meId] || 0), 0) + pl.reduce((s, e) => s + expHome(e), 0);
+    return `<div class="card today-card" data-act="tab" data-t="money"><div class="lbl">TODAY</div><div class="row"><div class="grow"><b>${fmtMoney(tot, H)}</b><small class="mut">group spent · ${l.length} bill${l.length > 1 ? 's' : ''}</small></div><div class="right"><b>${fmtMoney(mine, H)}</b><small class="mut">my part</small></div></div></div>`;
   },
 
   /* ---------------- MORE ---------------- */
@@ -275,7 +322,10 @@ const App = {
     const tiles = [['conv', '💱', 'Currency', 'Live rates + cheat sheet', '#06b6d4'], ['pack', '🧳', 'Packing list', `${t.packing.filter((x) => x.done).length}/${t.packing.length} packed`, '#8b5cf6'],
       ['sos', '🆘', 'Emergency', 'Numbers, embassy, SOS', '#f43f5e'], ['group', '👥', 'Group', t.code ? 'Code ' + t.code.slice(0, 4) + '…' : 'Shared plan & money', '#22c55e'],
       ['docs', '📄', 'Bookings & docs', 'Tickets, hotel — price & split', '#f59e0b'], ['phr', '🗣️', 'Phrases', D.PHRASES[m.cc]?.name || 'Local language', '#ec4899'],
-      ['wx', '🌤️', 'Weather & time', 'Forecast, world clock', '#3b82f6'], ['split', '🧮', 'Quick split', 'Split any bill fast', '#14b8a6']];
+      ['wx', '🌤️', 'Weather & time', 'Forecast, world clock', '#3b82f6'], ['split', '🧮', 'Quick split', 'Split any bill fast', '#14b8a6'],
+      ['board', '📌', 'Group board', 'Notices, polls, tasks', '#a855f7'], ['food', '🍜', 'Food guide', 'Veg phrases, dishes, prices', '#ef4444'],
+      ['mem', '📸', 'Memories', 'Photo diary + trip reel', '#f97316'], ['wallet', '👛', 'My wallet', 'Cash, card, ATM', '#10b981'],
+      ['rem', '⏰', 'Reminders', 'Flights, check-out, 9:30 PM spend', '#eab308']];
     $('#s-more').innerHTML = `<header class="hdr"><div><h2>Toolkit</h2><small class="mut">Everything for the trip</small></div><button class="ib" data-act="settings">${ic('more', 20)}</button></header>
       <div class="tools">${tiles.map(([k, e, n, s, c]) => `<button class="tool" data-act="tool" data-k="${k}" style="--q:${c}"><span class="qi">${e}</span><b>${n}</b><small>${esc(s)}</small></button>`).join('')}</div>
       <div class="card list">
@@ -301,6 +351,19 @@ const Act = {
   placeSheet: (d) => Forms.placeDetail(d.id),
   expForm: (d) => Forms.expense(d.id || null),
   expQuick: (d) => Forms.expense(null, { cat: d.c }),
+  persForm: () => Forms.expense(null, {}, { personal: true }),
+  kittyStart: async () => { if (await ask('Start a kitty?', 'A common pot: everyone puts money in, one person keeps the cash, and you choose 🏦 Kitty as "Paid by" for shared bills.', { ok: 'Start' })) { Kitty.ensure(); Kitty.add(); } },
+  kittyAdd: () => Kitty.add(),
+  kittyMore: () => Kitty.more(),
+  couples: () => Couples.edit(),
+  balUnit: (d) => { App.balUnit = +d.k; App.render(); },
+  upiEdit: (d) => UPI.edit(d.id),
+  upiPay: (d) => UPI.pay(d.from, d.to, +d.amt),
+  upiAsk: (d) => UPI.ask(d.from, +d.amt),
+  walletMove: (d) => Wallet.move(d.to ? { to: d.to } : {}),
+  report: () => Report.excel().catch((e) => { console.error(e); toast('Could not make the report'); }),
+  moneyShare: () => Sheet.open(`<h3>Share money summary</h3><div class="list card"><button class="li" data-act="shareMoney" data-x="1">💬<span class="grow">Summary for WhatsApp</span>${ic('chevR', 16)}</button><button class="li" data-act="report" data-x="1">📊<span class="grow">Excel report (all expenses)</span>${ic('chevR', 16)}</button></div>`,
+    { onMount: (b) => b.querySelectorAll('[data-x]').forEach((x) => x.addEventListener('click', () => Sheet.close(), true)) }),
   bookForm: (d) => Forms.booking({ type: d.k || 'flight' }),
   toggleDone: (d) => { const p = T().places[d.id]; setStatus(d.id, p.status === 'done' ? 'pending' : 'done'); },
   setStatus: (d) => { setStatus(d.id, d.st); if (Maps.main) Maps.main.closePopup(); },
@@ -316,10 +379,20 @@ const Act = {
   tripEdit: () => Tools.tripEdit(),
   settings: () => Tools.settings(),
   budget: () => Tools.tripEdit(true),
-  tool: (d) => ({ conv: Tools.converter, pack: Tools.packing, sos: Tools.sos, group: Tools.group, docs: Tools.docs, phr: Tools.phrases, wx: Tools.weather, split: Tools.quickSplit })[d.k]?.call(Tools),
+  tool: (d) => ({ conv: Tools.converter, pack: Tools.packing, sos: Tools.sos, group: Tools.group, docs: Tools.docs, phr: Tools.phrases, wx: Tools.weather, split: Tools.quickSplit, food: Tools.food,
+    board: () => Board.open(), mem: () => Memories.gallery(), rem: () => Native.remSheet(), wallet: () => { App.moneyTab = 'mine'; App.tab('money'); } })[d.k]?.call(Tools),
+  board: () => Board.open(),
+  diary: (d) => Memories.day(d.d),
+  driver: (d) => Driver.forPlace(d.id),
+  bookingOpen: (d) => { const t = T(); const own = t.docs.find((x) => x.id === d.id); if (own) { if (!Vault.unlocked()) return Vault.unlock().then((ok) => ok && Forms.booking(own)); return Forms.booking(own); } Bookings.detail(d.id); },
+  bookingDriver: (d) => { const b = Bookings.all(T()).find((x) => x.id === d.id); if (b) Driver.forBooking(b); },
+  legNav: (d) => { const t = T(), a = t.places[d.a], b = t.places[d.b]; if (a && b) openExternal(`https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=${(dist(a, b) || 0) * 1.3 < 1600 ? 'walking' : 'driving'}`); },
+  headStart: () => Head.start(),
+  headTick: (d) => Head.tick(d.h, d.w),
+  headClose: (d) => { const h = T().heads[d.h]; if (h) put('h', { ...h, closed: 1 }); },
   addPerson: () => Tools.addPerson(),
   settle: async (d) => {
-    const t = T(); const ok = await ask('Mark as paid?', `${esc(member(d.from).name)} paid ${esc(member(d.to).name)} ${fmtMoney(+d.amt, t.meta.home)}`, { ok: 'Yes, paid' });
+    const t = T(); const ok = d.ok || await ask('Mark as paid?', `${esc(member(d.from).name)} paid ${esc(member(d.to).name)} ${fmtMoney(+d.amt, t.meta.home)}`, { ok: 'Yes, paid' });
     if (!ok) return;
     put('e', { id: uid(8), c0: now(), k: 'settle', t: 'Settlement', a: +d.amt, c: t.meta.home, r: 1, cat: 'other', by: d.from, sp: { m: 'ex', w: { [d.to]: +d.amt } }, d: todayIn(t.meta.tz) });
     toast('🤝 Settlement recorded');
@@ -327,7 +400,8 @@ const Act = {
   shareMoney: () => {
     const t = T(), H = t.meta.home, ss = spendStats(t), bal = balances(t), plan = settlePlan(bal);
     let s = `💰 ${t.meta.name} — expenses\nTotal: ${fmtMoney(ss.total, H)}\n\n`;
-    members(t).forEach((m) => (s += `${m.name}: spent ${fmtMoney(bal[m.id]?.spent || 0, H)}, paid ${fmtMoney(bal[m.id]?.paid || 0, H)}\n`));
+    people(t).forEach((m) => (s += `${m.name}: spent ${fmtMoney(bal[m.id]?.spent || 0, H)}, paid ${fmtMoney(bal[m.id]?.paid || 0, H)}\n`));
+    if (kittyOf(t)) s += `🏦 Kitty cash left: ${fmtMoney(kittyInfo(t).cash, H)}\n`;
     s += plan.length ? '\n🤝 Settle up:\n' + plan.map((x) => `• ${member(x.from).name} → ${member(x.to).name}: ${fmtMoney(x.amt, H)}`).join('\n') : '\n✅ All settled';
     shareText(s + '\n\n— via Safar app');
   },

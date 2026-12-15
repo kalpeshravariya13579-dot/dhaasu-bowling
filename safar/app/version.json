@@ -1,0 +1,12 @@
+{
+ "version": "1.3.0",
+ "apk": "app/Safar.apk",
+ "notes": [
+  "Couple-wise split, kitty (common pot), my wallet, item-wise bills",
+  "UPI pay & ask in Settle up, bill photo + bill scan",
+  "Bookings show in the plan, Wi-Fi / SIM, driver card in Vietnamese",
+  "Group board (notices, polls, tasks), headcount, food guide",
+  "Documents vault with PIN / fingerprint, photo diary, trip reel video",
+  "Reminders, group alerts, background sync, daily backup, Hindi & Gujarati"
+ ]
+}

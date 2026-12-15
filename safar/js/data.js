@@ -78,15 +78,18 @@ window.SD = (function () {
   const EXP_CATS = { food: ['🍜', 'Food', '#f59e0b'], transport: ['🚕', 'Transport', '#06b6d4'], stay: ['🏨', 'Stay', '#8b5cf6'],
     flight: ['✈️', 'Flights', '#0ea5e9'], tickets: ['🎟️', 'Tickets', '#f43f5e'], shopping: ['🛍️', 'Shopping', '#ec4899'], sim: ['📶', 'SIM / Net', '#3b82f6'],
     visa: ['🛂', 'Visa / Insurance', '#a855f7'], health: ['💊', 'Health', '#22c55e'], other: ['🎁', 'Other', '#94a3b8'] };
-  // booking types: [emoji, label, expense category, default title, title placeholder, ref placeholder]
+  // booking types: [emoji, label, expense category, default title, title placeholder, ref placeholder, date label, 2nd date label]
   const BOOK_TYPES = {
-    flight: ['✈️', 'Flight', 'flight', 'Flight tickets', 'e.g. Mumbai → Hanoi', 'PNR / booking ref'],
-    hotel: ['🏨', 'Hotel', 'stay', 'Hotel stay', 'e.g. Seashore Hotel, Da Nang', 'Booking no. / confirmation'],
-    visa: ['🛂', 'Visa', 'visa', 'Visa fees', 'e.g. Vietnam e-Visa', 'Application / visa no.'],
-    ins: ['🛡️', 'Insurance', 'visa', 'Travel insurance', 'e.g. Travel insurance', 'Policy no.'],
-    train: ['🚆', 'Train / Bus', 'transport', 'Train / bus tickets', 'e.g. Hanoi → Sapa bus', 'Ticket / PNR no.'],
-    tour: ['🎟️', 'Tour / Activity', 'tickets', 'Tour booking', 'e.g. Ha Long Bay cruise', 'Booking ref'],
-    other: ['📄', 'Other', 'other', 'Booking', 'e.g. Forex card, SIM, airport cab', 'Number / note'] };
+    flight: ['✈️', 'Flight', 'flight', 'Flight tickets', 'e.g. Mumbai → Hanoi', 'PNR / booking ref', 'Flight date', ''],
+    hotel: ['🏨', 'Hotel', 'stay', 'Hotel stay', 'e.g. Seashore Hotel, Da Nang', 'Booking no. / confirmation', 'Check-in', 'Check-out'],
+    visa: ['🛂', 'Visa', 'visa', 'Visa fees', 'e.g. Vietnam e-Visa', 'Application / visa no.', 'Valid from', 'Valid till'],
+    ins: ['🛡️', 'Insurance', 'visa', 'Travel insurance', 'e.g. Travel insurance', 'Policy no.', 'Starts', 'Ends'],
+    train: ['🚆', 'Train / Bus', 'transport', 'Train / bus tickets', 'e.g. Hanoi → Sapa bus', 'Ticket / PNR no.', 'Date', ''],
+    tour: ['🎟️', 'Tour / Activity', 'tickets', 'Tour booking', 'e.g. Ha Long Bay cruise', 'Booking ref', 'Date', ''],
+    wifi: ['📶', 'Wi-Fi', 'other', 'Wi-Fi', 'Network name e.g. Seashore_Guest', 'Password', 'From', ''],
+    sim: ['📱', 'SIM / eSIM', 'sim', 'SIM / eSIM', 'e.g. Viettel eSIM 10 days', 'Number / plan / activation code', 'Activated', 'Valid till'],
+    id: ['🪪', 'Passport / ID', 'other', 'Passport', 'e.g. Kalpesh passport', 'Number', 'Issued', 'Expires'],
+    other: ['📄', 'Other', 'other', 'Booking', 'e.g. Forex card, airport cab', 'Number / note', 'Date', ''] };
   const PLACE_EXP = { sight: 'tickets', food: 'food', stay: 'stay', shop: 'shopping', nature: 'tickets', activity: 'tickets', night: 'food', transport: 'transport' };
 
   const PACKING = [
@@ -130,8 +133,24 @@ window.SD = (function () {
   // 3 free public brokers — every record is stored (retained) on all of them; any one working is enough
   const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081'];
   // live location sharing with the group — switched off for now (set true to bring it back)
-  const LIVE_SHARE = false;
+  const LIVE_SHARE = true; // off by default per person; 'saver' mode sends every few minutes to save battery
   const APP_URL = 'https://kalpeshravariya13579-dot.github.io/dhaasu-bowling/safar/'; // set when hosted (GitHub Pages) — used in invite messages
 
-  return { CUR, SEED, COUNTRY, EMERGENCY, EMBASSY, PHRASES, PLACE_CATS, EXP_CATS, BOOK_TYPES, PLACE_EXP, PACKING, SAMPLE_HANOI, WX, COLORS, DAY_COLORS, BROKERS, APP_URL, LIVE_SHARE };
+  // food guide (Vietnam) — prices are rough 2026 street → restaurant ranges in VND
+  const FOOD = { VN: {
+    say: [['I am vegetarian', 'Tôi ăn chay', 'toy an chai'], ['No meat, no fish', 'Không thịt, không cá', 'khom tit, khom ka'], ['No beef', 'Không thịt bò', 'khom tit baw'],
+      ['No pork', 'Không thịt lợn (South: heo)', 'khom tit lun / heo'], ['No fish sauce', 'Không nước mắm', 'khom nuk mum'], ['No egg', 'Không trứng', 'khom chung'],
+      ['Not spicy', 'Không cay', 'khom kai'], ['Do you have vegetarian dishes?', 'Có món chay không?', 'kaw mon chai khom'], ['I am allergic to peanuts', 'Tôi bị dị ứng đậu phộng', 'toy bee yee ung dow fong'],
+      ['Little sugar', 'Ít đường', 'eet duong'], ['No ice', 'Không đá', 'khom da'], ['Very tasty!', 'Ngon quá!', 'ngon kwa'], ['The bill, please', 'Tính tiền', 'ting tee-en']],
+    dishes: [['🍜', 'Phở bò', 'Beef noodle soup — Hanoi classic', 'beef', '50k–80k'], ['🍜', 'Phở chay', 'Vegetarian pho', 'veg', '40k–70k'],
+      ['🥖', 'Bánh mì', 'Baguette sandwich (ask: chay / trứng = veg / egg)', 'any', '20k–45k'], ['🍢', 'Bún chả', 'Grilled pork + noodles — Hanoi special', 'pork', '40k–70k'],
+      ['🥞', 'Bánh xèo', 'Crispy pancake (chay = veg)', 'any', '30k–70k'], ['🥗', 'Gỏi cuốn chay', 'Fresh veg spring rolls', 'veg', '30k–60k'],
+      ['🍚', 'Cơm chay', 'Vegetarian rice plate — look for "Quán chay"', 'veg', '40k–80k'], ['🍛', 'Cơm chiên / cơm rang', 'Fried rice (rau = veg)', 'any', '45k–90k'],
+      ['🥬', 'Rau muống xào tỏi', 'Morning glory with garlic — ask: không nước mắm', 'veg', '30k–60k'], ['🍅', 'Đậu phụ sốt cà chua', 'Tofu in tomato sauce', 'veg', '35k–60k'],
+      ['🍜', 'Mì Quảng', 'Da Nang turmeric noodles', 'any', '30k–50k'], ['🍮', 'Chè', 'Sweet dessert soup', 'veg', '15k–35k'],
+      ['☕', 'Cà phê sữa đá', 'Iced coffee with condensed milk', 'veg', '20k–45k'], ['🥚', 'Cà phê trứng', 'Egg coffee — Hanoi special (has egg)', 'egg', '35k–60k'],
+      ['🥤', 'Nước mía', 'Sugarcane juice', 'veg', '10k–20k'], ['🍹', 'Sinh tố', 'Fruit smoothie', 'veg', '30k–50k']],
+    tips: ['"Chay" = vegetarian. Look for signs "Quán chay" / "Nhà hàng chay" (Buddhist veg restaurants).', 'Many dishes use fish sauce (nước mắm) or meat broth even when they look veg — say the phrases above.',
+      'Street stalls are cash-only — keep small notes (10k, 20k, 50k).', 'Old Quarter / tourist streets cost more than side streets.', 'For Indian food, search "Indian restaurant" in Add place or Google Maps.'] } };
+  return { FOOD, CUR, SEED, COUNTRY, EMERGENCY, EMBASSY, PHRASES, PLACE_CATS, EXP_CATS, BOOK_TYPES, PLACE_EXP, PACKING, SAMPLE_HANOI, WX, COLORS, DAY_COLORS, BROKERS, APP_URL, LIVE_SHARE };
 })();

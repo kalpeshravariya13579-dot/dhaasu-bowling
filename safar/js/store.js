@@ -3,7 +3,14 @@ const D = window.SD;
 const KEY = 'safar.v1';
 let S;
 const listeners = new Set();
-const COLL = { m: 'members', p: 'places', e: 'expenses' };
+// synced collections: kind → trip key
+const COLL = { m: 'members', p: 'places', e: 'expenses', b: 'bks', n: 'notes', k: 'tasks', q: 'polls', v: 'votes', h: 'heads', r: 'hresp' };
+function ensureTrip(t) {
+  for (const c of Object.values(COLL)) t[c] ||= {};
+  t.packing ||= []; t.docs ||= []; t.contacts ||= []; t.locs ||= {}; t.phr ||= []; t.outbox ||= {}; t.syncs ||= {};
+  t.pexp ||= {}; t.wallet ||= { list: [], tx: [] }; t.imgIdx ||= {}; t.diary ||= {}; t.photoIdx ||= {};
+  return t;
+}
 
 function defaultState() {
   return { v: 1, profile: { name: '', color: D.COLORS[0] }, active: null, trips: {}, rates: {}, custom: {},
@@ -15,7 +22,7 @@ function load() {
   for (const k in d) if (S[k] === undefined) S[k] = d[k];
   S.settings = { ...d.settings, ...S.settings };
   for (const t of Object.values(S.trips)) {
-    t.members ||= {}; t.places ||= {}; t.expenses ||= {}; t.packing ||= []; t.docs ||= []; t.contacts ||= []; t.locs ||= {}; t.phr ||= []; t.outbox ||= {}; t.syncs ||= {};
+    ensureTrip(t);
   }
   if (S.active && !S.trips[S.active]) S.active = Object.keys(S.trips)[0] || null;
 }
@@ -28,7 +35,7 @@ const T = () => (S.active ? S.trips[S.active] : null);
 /* ---------- trips ---------- */
 function makeTrip(meta, { code = null } = {}) {
   const id = uid(8), meId = uid(8);
-  const t = { id, meId, code, meta: { home: 'INR', budget: 0, ...meta, u: meta.u ?? now() }, members: {}, places: {}, expenses: {}, packing: [], docs: [], contacts: [], locs: {}, meet: null, phr: [], created: now() };
+  const t = ensureTrip({ id, meId, code, meta: { home: 'INR', budget: 0, ...meta, u: meta.u ?? now() }, meet: null, created: now() });
   t.members[meId] = { id: meId, name: S.profile.name || 'Me', color: S.profile.color, u: now() };
   t.packing = D.PACKING.flatMap(([cat, items]) => items.map((text) => ({ id: uid(6), cat, text, done: false })));
   S.trips[id] = t; S.active = id; save();
@@ -89,6 +96,13 @@ const member = (id, t = T()) => (t.members[id] && !t.members[id].del ? t.members
 const places = (t = T()) => live(t.places).sort((a, b) => (a.day || '9999').localeCompare(b.day || '9999') || (a.order || 0) - (b.order || 0));
 const expenses = (t = T()) => live(t.expenses).sort((a, b) => (b.d || '').localeCompare(a.d || '') || b.c0 - a.c0 || 0);
 const me = (t = T()) => member(t.meId, t);
+const people = (t = T()) => members(t).filter((m) => !m.kitty); // real people (no kitty)
+const kittyOf = (t = T()) => (t.members.kitty && !t.members.kitty.del ? t.members.kitty : null);
+const liveOf = (t, k) => live(t[COLL[k]]);
+/* couples / families: members with the same .unit split & settle as one */
+const unitKey = (m) => (m && m.unit) || (m && m.id);
+function unitName(key, t = T()) { const l = people(t).filter((m) => unitKey(m) === key); return l.length ? l.map((m) => (m.id === t.meId ? 'Me' : m.name.split(' ')[0])).join(' & ') : member(key, t).name; }
+function units(t = T()) { const u = {}; people(t).forEach((m) => (u[unitKey(m)] ||= []).push(m.id)); return u; }
 
 function nextOrder(day, time) {
   const list = places().filter((p) => (p.day || '') === (day || ''));
@@ -147,7 +161,7 @@ function shares(e) {
   else ids.forEach((id) => (out[id] = H / ids.length));
   return out;
 }
-function balances(t = T()) {
+function balances(t = T(), { kitty = false } = {}) {
   const b = {}; members(t).forEach((m) => (b[m.id] = { paid: 0, share: 0, spent: 0 }));
   const en = (id) => (b[id] ||= { paid: 0, share: 0, spent: 0 });
   for (const e of expenses(t)) {
@@ -155,7 +169,31 @@ function balances(t = T()) {
     for (const [id, v] of Object.entries(shares(e))) { en(id).share += v; if (e.k !== 'settle') en(id).spent += v; }
   }
   for (const id in b) b[id].net = round2(b[id].paid - b[id].share);
+  // kitty cash still in the pot belongs to the people who put money in (pro-rata) — unless we are closing the kitty
+  if (!kitty && b.kitty) {
+    const k = kittyInfo(t), cash = k.cash; delete b.kitty;
+    if (Math.abs(cash) > 0.005) {
+      const ids = Object.keys(k.byMember).filter((id) => k.byMember[id] > 0); const tot = ids.reduce((s, id) => s + k.byMember[id], 0);
+      const ppl = people(t).map((m) => m.id);
+      (tot > 0 ? ids : ppl).forEach((id) => { const part = tot > 0 ? (cash * k.byMember[id]) / tot : cash / ppl.length; en(id).net = round2((b[id].net || 0) - part); en(id).kitty = round2(part); });
+    }
+  }
   return b;
+}
+function kittyInfo(t = T()) { // money put in, spent from it, cash left (home currency)
+  const out = { inn: 0, spent: 0, back: 0, cash: 0, byMember: {} };
+  for (const e of expenses(t)) {
+    if (e.k === 'settle' && e.sp?.w?.kitty) { const v = expHome(e); out.inn += v; out.byMember[e.by] = (out.byMember[e.by] || 0) + v; }
+    else if (e.by === 'kitty' && e.k === 'settle') { const v = expHome(e); out.back += v; const to = Object.keys(e.sp?.w || {})[0]; out.byMember[to] = (out.byMember[to] || 0) - v; }
+    else if (e.by === 'kitty') out.spent += expHome(e);
+  }
+  out.cash = round2(out.inn - out.spent - out.back);
+  return out;
+}
+function balancesByUnit(b, t = T()) { // merge member balances into couple / family units
+  const u = {};
+  for (const [id, x] of Object.entries(b)) { const key = id === 'kitty' ? 'kitty' : unitKey(t.members[id] || { id }); const y = (u[key] ||= { paid: 0, share: 0, spent: 0, net: 0 }); y.paid += x.paid; y.share += x.share; y.spent += x.spent; y.net = round2(y.net + x.net); }
+  return u;
 }
 function settlePlan(b) {
   const cr = [], db = [];

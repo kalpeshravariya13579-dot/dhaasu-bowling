@@ -5,7 +5,7 @@
      comes online hours later still gets everything — phones never need to be online at the same time.
    • On every (re)connect a phone downloads every record it is missing, then re-uploads anything a broker
      lost, so as long as one phone has the data it comes back.  AES-GCM key = PBKDF2(trip code). */
-const SYNC_KINDS = ['meta', 'm', 'p', 'e', 'mp'];
+const SYNC_KINDS = ['meta', 'mp', 'i', ...Object.keys(COLL)]; // 'i' = bill photos (stored in IndexedDB)
 const Sync = {
   clients: [], key: null, base: null, tripId: null, status: 'off', pings: new Set(), gen: 0, cycle: null, repT: null, dirtyT: null,
 
@@ -108,8 +108,10 @@ const Sync = {
     const k = kind + '/' + id;
     if (c) { c._seen[k] = Math.max(c._seen[k] || 0, rec.u || 0); if (!c._healed) this.soonHeal(c, 1500); }
     if (kind === 'sy') { if (rec.id !== t.meId && rec.u > ((t.syncs ||= {})[rec.id] || 0)) { t.syncs[rec.id] = rec.u; this.dirty(); } return; }
+    if (kind === 'i') { if (t.outbox && t.outbox[k] && (rec.u || 0) >= t.outbox[k]) { delete t.outbox[k]; this.dirty(); } if (await Photos.applyRemote(t, rec)) { if (this.cycle) this.cycle.rx++; emit('data'); } return; }
     if (t.outbox && t.outbox[k] && (rec.u || 0) >= t.outbox[k]) { delete t.outbox[k]; this.dirty(); }
-    if (applyRemote(t, kind, rec)) { if (this.cycle) this.cycle.rx++; save(); emit(kind === 'l' ? 'locs' : 'data'); this.soonReport(); }
+    const prev = COLL[kind] ? (t[COLL[kind]] || {})[id] : null;
+    if (applyRemote(t, kind, rec)) { if (this.cycle) this.cycle.rx++; save(); emit(kind === 'l' ? 'locs' : 'data'); this.soonReport(); try { Notify.remote(kind, rec, prev && !prev.del ? prev : null, t); } catch (e) {} }
   },
   soonHeal(c, ms) { // wait until the broker has finished sending its stored records, then heal
     if (c._healed) return; clearTimeout(c._hT);
@@ -119,7 +121,7 @@ const Sync = {
     if (c._healed || !c.connected || !this.key) return; c._healed = true; clearTimeout(c._hT);
     const t = S.trips[this.tripId]; if (!t) return;
     const list = [['meta', { id: 'trip', ...t.meta }]];
-    for (const k of ['m', 'p', 'e']) Object.values(t[COLL[k]]).forEach((r) => list.push([k, r]));
+    for (const k of Object.keys(COLL)) Object.values(t[COLL[k]] || {}).forEach((r) => list.push([k, r]));
     if (t.meet) list.push(['mp', t.meet]);
     if (t.locs[t.meId]) list.push(['l', t.locs[t.meId]]);
     for (const [kind, rec] of list) {
@@ -127,6 +129,10 @@ const Sync = {
       const k = kind + '/' + rec.id, have = c._seen[k] || 0;
       if (rec.u > have) await this.publishTo(c, kind, rec);
       else if (t.outbox && t.outbox[k] && have >= t.outbox[k]) delete t.outbox[k];
+    }
+    for (const [id, x] of Object.entries(t.imgIdx || {})) { // bill photos
+      const k = 'i/' + id; if (!x || !x.u || (c._seen[k] || 0) >= x.u) { if (t.outbox?.[k] && (c._seen[k] || 0) >= t.outbox[k]) delete t.outbox[k]; continue; }
+      const rec = x.del ? { id, del: 1, u: x.u } : await Photos.billRec(t, id); if (rec) await this.publishTo(c, 'i', rec);
     }
     t.lastSync = now(); await this.publishTo(c, 'sy', { id: t.meId, u: t.lastSync });
     this.dirty(); this.soonReport();
@@ -159,10 +165,11 @@ const Sync = {
 const Geo = {
   watch: null, pos: null, lastPub: 0, lastPubPos: null, err: null,
   start() {
-    if (this.watch != null || !navigator.geolocation) return;
+    if (this.watch != null || !navigator.geolocation) return; const saver = T()?.sharing === 'saver';
     this.watch = navigator.geolocation.watchPosition((p) => this.onPos(p), (e) => { this.err = e.message || 'Location blocked'; emit('geo'); },
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+      { enableHighAccuracy: !saver, maximumAge: saver ? 60000 : 5000, timeout: 30000 });
   },
+  restart() { this.stop(); this.start(); },
   stop() { if (this.watch != null) navigator.geolocation.clearWatch(this.watch); this.watch = null; },
   once() { return new Promise((res) => navigator.geolocation ? navigator.geolocation.getCurrentPosition((p) => { this.onPos(p); res(this.pos); }, (e) => { this.err = e.message; emit('geo'); res(null); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }) : res(null)); },
   onPos(p) {
@@ -170,8 +177,10 @@ const Geo = {
     this.pos = { lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), acc: Math.round(p.coords.accuracy || 0), ts: now() };
     const t = T(); emit('geo');
     if (t && t.code && t.sharing && D.LIVE_SHARE) {
-      const moved = this.lastPubPos ? dist(this.lastPubPos, this.pos) : 1e9;
-      if ((moved > 12 && now() - this.lastPub > 4000) || now() - this.lastPub > 25000) this.publishMe();
+      if (t.shareUntil && now() > t.shareUntil) { t.sharing = false; save(); this.stopSharing(); toast('📡 Location sharing stopped (12 h)'); emit('sync'); return; }
+      const moved = this.lastPubPos ? dist(this.lastPubPos, this.pos) : 1e9, gap = now() - this.lastPub;
+      const go = t.sharing === 'saver' ? (moved > 150 && gap > 90e3) || gap > 300e3 : (moved > 12 && gap > 4000) || gap > 25000;
+      if (go) this.publishMe();
     }
   },
   publishMe() {

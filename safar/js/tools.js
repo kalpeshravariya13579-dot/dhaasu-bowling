@@ -111,40 +111,44 @@ const Tools = {
   /* ---------- bookings & docs: refs stay on this phone, price + split go to Money (shared) ---------- */
   docs() {
     const t = T(), H = t.meta.home;
-    const guess = (s) => (/flight|pnr|air|ticket/i.test(s) ? 'flight' : /hotel|stay|room/i.test(s) ? 'hotel' : /visa/i.test(s) ? 'visa' : /insur|policy/i.test(s) ? 'ins' : /train|bus/i.test(s) ? 'train' : 'other');
-    t.docs.forEach((d) => { if (!d.type) d.type = guess(d.title || ''); });
+    const guess = (s) => (/flight|pnr|air|ticket/i.test(s) ? 'flight' : /hotel|stay|room/i.test(s) ? 'hotel' : /visa/i.test(s) ? 'visa' : /insur|policy/i.test(s) ? 'ins' : /train|bus/i.test(s) ? 'train' : /wi-?fi/i.test(s) ? 'wifi' : /passport/i.test(s) ? 'id' : 'other');
+    t.docs.forEach((d) => { if (!d.type) d.type = guess(d.title || ''); }); Bookings.publishAll(t);
     const linkOf = (d) => (d.eid && t.expenses[d.eid] && !t.expenses[d.eid].del ? t.expenses[d.eid] : null);
     const BT = (k) => D.BOOK_TYPES[k] || D.BOOK_TYPES.other;
     const costLine = (e) => { const n = Object.keys(shares(e)).length;
-      return `<small class="bk-m">💰 <b>${fmtMoney(e.a, e.c)}</b>${e.c !== H ? ` ≈ ${fmtMoney(expHome(e), H)}` : ''} · ${esc(e.by === t.meId ? 'You' : member(e.by).name.split(' ')[0])} paid · ${n > 1 ? `split ${n} ways` : 'personal'}</small>`; };
-    const draw = (b) => {
-      const mineList = t.docs.slice().sort((x, y) => (x.d || '9').localeCompare(y.d || '9'));
-      const others = expenses(t).filter((e) => e.bk && !t.docs.some((d) => d.eid === e.id));
-      const all = mineList.map(linkOf).filter(Boolean).concat(others);
-      const tot = all.reduce((s, e) => s + expHome(e), 0), my = all.reduce((s, e) => s + (shares(e)[t.meId] || 0), 0);
-      $('#dc-sum', b).innerHTML = all.length ? `<div><small>Bookings total</small><b>${fmtMoney(tot, H)}</b></div><div><small>My share</small><b>${fmtMoney(my, H)}</b></div><button class="link" id="dc-money">Money ${ic('chevR', 16)}</button>` : '';
-      $('#dc-sum', b).style.display = all.length ? '' : 'none';
+      return `<small class="bk-m">💰 <b>${fmtMoney(e.a, e.c)}</b>${e.c !== H ? ` ≈ ${fmtMoney(expHome(e), H)}` : ''} · ${esc(e.by === t.meId ? 'You' : e.by === 'kitty' ? 'Kitty' : member(e.by).name.split(' ')[0])} paid · ${n > 1 ? `split ${n} ways` : 'personal'}</small>`; };
+    const when = (d) => (d.d ? `<small class="mut">${fmtDay(d.d)}${d.tm ? ' · ' + d.tm : ''}${d.d2 ? ` → ${fmtDay(d.d2)}${d.tm2 ? ' · ' + d.tm2 : ''}` : ''}</small>` : '');
+    const draw = async (b) => {
+      const all = Bookings.all(t), mineList = all.filter((x) => x.mine), others = all.filter((x) => !x.mine);
+      const ex = all.map(linkOf).filter(Boolean);
+      const tot = ex.reduce((s, e) => s + expHome(e), 0), my = ex.reduce((s, e) => s + (shares(e)[t.meId] || 0), 0);
+      $('#dc-sum', b).innerHTML = ex.length ? `<div><small>Bookings total</small><b>${fmtMoney(tot, H)}</b></div><div><small>My share</small><b>${fmtMoney(my, H)}</b></div><button class="link" id="dc-money">Money ${ic('chevR', 16)}</button>` : '';
+      $('#dc-sum', b).style.display = ex.length ? '' : 'none';
+      const unlocked = Vault.unlocked();
+      const ref = (d) => (d.val ? (Vault.locked() && !unlocked && !d.sh ? `<small class="bk-ref">🔒 •••••• <span class="link">tap to unlock</span></small>` : `<small class="bk-ref">${d.sh ? '👥' : '🔒'} ${esc(d.val)}</small>`) : '');
+      const nf = {}; for (const d of mineList) nf[d.id] = (await Vault.count(t, d.id)) || 0;
       $('#dc-list', b).innerHTML = (mineList.length ? mineList.map((d) => { const e = linkOf(d);
-        return `<div class="bkr" data-bk="${d.id}"><span class="bk-ic">${BT(d.type)[0]}</span><div class="grow"><b>${esc(d.title)}</b>${d.d ? `<small class="mut">${fmtDay(d.d)}</small>` : ''}
-          ${d.val ? `<small class="bk-ref">🔒 ${esc(d.val)}</small>` : ''}${e ? costLine(e) : '<small class="bk-add">＋ Add price & split</small>'}</div>
-          ${d.val ? `<button class="ib sm" data-act="copy" data-v="${esc(d.val)}">${ic('copy', 16)}</button>` : ''}</div>`; }).join('')
-        : '<p class="mut small center">No bookings yet — add your flight tickets, hotel, visa…</p>') +
-        (others.length ? `<div class="pk-h mt">From the group</div>` + others.map((e) => `<div class="bkr" data-ex="${e.id}"><span class="bk-ic">${BT(e.bk)[0]}</span><div class="grow"><b>${esc(e.t)}</b>${e.d ? `<small class="mut">${fmtDay(e.d)}</small>` : ''}${costLine(e)}</div></div>`).join('') : '');
+        return `<div class="bkr" data-bk="${d.id}"><span class="bk-ic">${BT(d.type)[0]}</span><div class="grow"><b>${esc(d.title)}</b>${when(d)}
+          ${ref(d)}${nf[d.id] ? `<small class="bk-add">📎 ${nf[d.id]} file${nf[d.id] > 1 ? 's' : ''}</small>` : ''}${e ? costLine(e) : ['wifi', 'id', 'sim'].includes(d.type) ? '' : '<small class="bk-add">＋ Add price & split</small>'}</div>
+          ${d.val && (!Vault.locked() || unlocked || d.sh) ? `<button class="ib sm" data-act="copy" data-v="${esc(d.val)}">${ic('copy', 16)}</button>` : ''}</div>`; }).join('')
+        : '<p class="mut small center">No bookings yet — add flight tickets, hotel, visa, Wi-Fi…</p>') +
+        (others.length ? `<div class="pk-h mt">From the group</div>` + others.map((x) => { const e = linkOf(x); return `<div class="bkr" data-ob="${x.id}"><span class="bk-ic">${BT(x.type)[0]}</span><div class="grow"><b>${esc(x.title)}</b>${when(x)}<small class="mut">by ${esc(member(x.by).name.split(' ')[0])}</small>${x.val ? `<small class="bk-ref">👥 ${esc(x.val)}</small>` : ''}${e ? costLine(e) : ''}</div>${x.val ? `<button class="ib sm" data-act="copy" data-v="${esc(x.val)}">${ic('copy', 16)}</button>` : ''}</div>`; }).join('') : '');
     };
     Sheet.open(`<div class="sh-h"><h3>📄 Bookings & docs</h3>${closeBtn()}</div>
-      <p class="mut small">Add ticket price + who paid → it's split automatically in Money. 🔒 PNR / numbers stay only on this phone.</p>
+      <p class="mut small">Ticket price + who paid → split automatically in Money. Dates show in your plan. 🔒 PNR, numbers & files stay only on this phone.</p>
       <div class="card bk-sum" id="dc-sum"></div>
       <div class="card" id="dc-list"></div>
-      <div class="sec-h"><h3>Add</h3></div>
+      <div class="sec-h"><h3>Add</h3><button class="link" id="dc-lock">${Vault.locked() ? '🔒 Lock settings' : '🔒 Set PIN lock'}</button></div>
       <div class="chips wrap" id="dc-add">${Object.entries(D.BOOK_TYPES).map(([k, [e, n]]) => `<button class="chip" data-t="${k}">${e} ${n}</button>`).join('')}</div>`,
     { full: true, onMount: (b, entry) => {
       wireClose(b); draw(b);
       const off = () => draw(b); listeners.add(off); entry.onClose = () => listeners.delete(off);
       $('#dc-sum', b).onclick = (e) => { if (e.target.closest('#dc-money')) { Sheet.closeAll(); App.moneyTab = 'list'; App.tab('money'); } };
+      $('#dc-lock', b).onclick = () => Vault.settings(() => draw(b));
       $('#dc-add', b).onclick = (e) => { const c = e.target.closest('[data-t]'); if (c) Forms.booking({ type: c.dataset.t }, () => draw(b)); };
-      $('#dc-list', b).onclick = (e) => { if (e.target.closest('[data-act]')) return;
-        const r = e.target.closest('[data-bk]'); if (r) { const d = t.docs.find((x) => x.id === r.dataset.bk); if (d) Forms.booking(d, () => draw(b)); return; }
-        const x = e.target.closest('[data-ex]'); if (x) Forms.expense(x.dataset.ex, {}, { onDone: () => draw(b) }); };
+      $('#dc-list', b).onclick = async (e) => { if (e.target.closest('[data-act]')) return;
+        const r = e.target.closest('[data-bk]'); if (r) { const d = t.docs.find((x) => x.id === r.dataset.bk); if (!d) return; if (Vault.locked() && !Vault.unlocked() && !(await Vault.unlock())) return; Forms.booking(d, () => draw(b)); return; }
+        const x = e.target.closest('[data-ob]'); if (x) Bookings.detail(x.dataset.ob); };
     } });
   },
 
@@ -163,6 +167,20 @@ const Tools = {
       $('#ph-list', b).onclick = (e) => { const d = e.target.closest('[data-del]'); if (d) { t.phr = t.phr.filter((x) => x.id !== d.dataset.del); save(); draw(b); } };
       $('#ph-add', b).onclick = () => { const en = $('#ph-en', b).value.trim(), loc = $('#ph-loc', b).value.trim(); if (!en || !loc) return toast('Fill both'); t.phr.push({ id: uid(6), en, loc }); save(); $('#ph-en', b).value = $('#ph-loc', b).value = ''; draw(b); };
     } });
+  },
+
+  /* ---------- food guide ---------- */
+  food() {
+    const t = T(), F = D.FOOD[t.meta.cc] || D.FOOD.VN; let veg = false; const H = t.meta.home, L = t.meta.local || 'VND';
+    const rng = (r) => { const [a, b] = r.split('–').map(parseAmt); const c = (v) => convert(v, 'VND', H); return c(a) != null && L === 'VND' ? ` <small class="mut">≈ ${fmtMoney(c(a), H)}–${fmtMoney(c(b), H)}</small>` : ''; };
+    const draw = (b) => { $('#fd-d', b).innerHTML = F.dishes.filter((x) => !veg || x[3] === 'veg').map(([e, n, d, k, p]) => `<div class="phr"><span class="big-e">${e}</span><div class="grow"><b>${esc(n)}</b>${k === 'veg' ? ' <span class="tag veg">veg</span>' : ''}<small class="mut">${esc(d)}</small><small>₫${p}${rng(p)}</small></div><button class="ib sm" data-act="speak" data-txt="${esc(n)}" data-lang="vi-VN">${ic('speaker', 16)}</button></div>`).join(''); };
+    Sheet.open(`<div class="sh-h"><h3>🍜 Food guide</h3>${closeBtn()}</div>
+      <div class="sec-h"><h3>Say it</h3><small class="mut">tap 🔊 to play</small></div>
+      <div class="card">${F.say.map(([en, vi, pr]) => `<div class="phr"><div class="grow"><small class="mut">${esc(en)}</small><b>${esc(vi)}</b><i>${esc(pr)}</i></div><button class="ib sm" data-act="speak" data-txt="${esc(vi.replace(/\s*\(.*\)/, ''))}" data-lang="vi-VN">${ic('speaker', 17)}</button></div>`).join('')}</div>
+      <div class="sec-h"><h3>What to eat</h3><button class="chip sm" id="fd-veg">🥬 Veg only</button></div>
+      <div class="card" id="fd-d"></div>
+      <div class="card">${F.tips.map((x) => `<p class="small">• ${esc(x)}</p>`).join('')}<small class="mut">Prices: rough 2026 street → restaurant range.</small></div>`,
+    { full: true, onMount: (b) => { wireClose(b); draw(b); $('#fd-veg', b).onclick = (e) => { veg = !veg; e.target.classList.toggle('on', veg); draw(b); }; } });
   },
 
   /* ---------- weather & time ---------- */
@@ -185,7 +203,7 @@ const Tools = {
 
   /* ---------- quick split ---------- */
   quickSplit() {
-    const t = T(), m = t.meta; let n = Math.max(2, members(t).length), tip = 0, c = m.local || m.home;
+    const t = T(), m = t.meta; let n = Math.max(2, people(t).length), tip = 0, c = m.local || m.home;
     Sheet.open(`<div class="sh-h"><h3>🧮 Quick split</h3>${closeBtn()}</div>
       <div class="amt-box"><input id="qs-a" inputmode="decimal" placeholder="Bill amount"><select id="qs-c">${curOptions(c)}</select></div>
       <div class="fl">People<div class="stepper"><button id="qs-m">−</button><b id="qs-n">${n}</b><button id="qs-p">+</button></div></div>
@@ -213,7 +231,7 @@ const Tools = {
         <button class="btn pri full big" id="g-new">✨ Create group code</button>
         <button class="btn ghost full" id="g-join">I have a friend's code</button>
         <div class="sec-h"><h3>People in this trip</h3></div>
-        <div class="card">${members(t).map((m) => `<div class="bal"><span class="av" style="--c:${m.color}">${esc(initials(m.name))}</span><b class="grow">${esc(m.name)}${m.id === t.meId ? ' (you)' : ''}</b></div>`).join('')}<button class="btn ghost full" data-act="addPerson">${ic('plus', 16)} Add person (for expense split)</button></div>`,
+        <div class="card">${people(t).map((m) => `<div class="bal"><span class="av" style="--c:${m.color}">${esc(initials(m.name))}</span><b class="grow">${esc(m.name)}${m.id === t.meId ? ' (you)' : ''}</b></div>`).join('')}<button class="btn ghost full" data-act="addPerson">${ic('plus', 16)} Add person (for expense split)</button></div>`,
       { onMount: (b) => {
         wireClose(b);
         $('#g-new', b).onclick = async () => { t.code = tripCode(); save(); await Sync.start(); Sheet.close(); this.group(); toast('✨ Group created — share the code'); };
@@ -222,13 +240,14 @@ const Tools = {
       return;
     }
     const draw = (b) => {
-      const mem = members(t);
+      const mem = people(t);
       const pend = Sync.pending(t), st = Sync.status, on = Sync.online(), pl = (n) => `${n} change${n > 1 ? 's' : ''}`;
       const head = st === 'live' ? (pend ? `⏫ Sending ${pl(pend)}…` : '☁️ Everything synced') : pend ? `⏳ ${pl(pend)} saved on this phone` : st === 'connecting' ? '🔄 Connecting…' : '📴 No internet';
       const sub = st === 'live' ? `${on}/${Sync.clients.length} servers · last sync ${t.lastSync ? ago(t.lastSync) : 'now'}` : `Keep using the app — it syncs by itself when internet is back${t.lastSync ? ' · last sync ' + ago(t.lastSync) : ''}`;
       $('#g-sync', b).className = 'card sync-card s-' + st + (pend ? ' pend' : '');
       $('#g-sync', b).innerHTML = `<div class="grow"><b>${head}</b><small class="mut">${sub}</small></div><button class="btn sm ghost" id="g-now">${ic('refresh', 16)} Sync</button>`;
-      $('#g-share', b)?.classList.toggle('on', !!t.sharing);
+      const sm = t.sharing === true ? 'live' : t.sharing || ''; $$('#g-share button', b).forEach((x) => x.classList.toggle('on', x.dataset.m === sm));
+      const shs = $('#g-shs', b); if (shs) shs.textContent = sm === 'saver' ? 'Updates every few minutes — easy on battery. Stops by itself after 12 h.' : sm === 'live' ? 'Updates every few seconds while the app is open — uses more battery. Stops after 12 h.' : 'Nobody sees where you are.';
       $('#g-mem', b).innerHTML = mem.map((m) => { const l = t.locs[m.id]; const me = m.id === t.meId; const fresh = l && !l.off && now() - l.ts < 5 * 60e3;
         const st = m.manual ? 'added manually (no app)' : !D.LIVE_SHARE ? (me ? (t.lastSync ? '☁️ synced ' + ago(t.lastSync) : 'not synced yet') : t.syncs?.[m.id] ? '☁️ synced ' + ago(t.syncs[m.id]) : 'in group') : !l || l.off ? 'not sharing location' : `${fresh ? '🟢 live' : '📡 ' + ago(l.ts)}${!me && Geo.pos && l.lat != null ? ' · ' + fmtDist(dist(Geo.pos, l)) + ' away' : ''}`;
         return `<div class="bal"><span class="av" style="--c:${m.color}">${esc(initials(m.name))}${fresh ? '<i></i>' : ''}</span><div class="grow"><b>${esc(m.name)}${me ? ' (you)' : ''}</b><small class="mut">${st}</small></div>
@@ -240,11 +259,12 @@ const Tools = {
         <div class="row gap"><button class="btn ghost grow" id="g-copy">${ic('copy', 16)} Copy</button><button class="btn pri grow" id="g-inv">${ic('share', 16)} Invite</button></div></div>
       <div class="card sync-card" id="g-sync"></div>
       <p class="mut small">📴 Works without internet: keep adding places, expenses, bookings. Each phone sends & gets the updates whenever it gets internet — nobody needs to be online together.</p>
-      ${D.LIVE_SHARE ? `<button class="toggle-row" id="g-share"><span class="grow"><b>📡 Share my live location</b><small class="mut">Group sees you on the map while the app is open</small></span><span class="sw"><i></i></span></button>` : ''}
+      ${D.LIVE_SHARE ? `<div class="fl">📡 Share my location with the group<div class="seg" id="g-share">${[['', 'Off'], ['saver', '🔋 Saver'], ['live', '📍 Live']].map(([k, l]) => `<button data-m="${k}">${l}</button>`).join('')}</div><small class="mut" id="g-shs"></small></div>` : ''}
       <div class="grid3">
         <button class="act" id="g-ping"><span>👋</span>Ping group</button>
         <button class="act" id="g-meet"><span>🚩</span>Meet here</button>
         <button class="act" id="g-help"><span>🆘</span>Need help</button></div>
+      <div class="grid3"><button class="act" data-act="headStart"><span>🙋</span>Headcount</button><button class="act" data-act="board"><span>📌</span>Board</button><button class="act" data-act="tool" data-k="docs"><span>📄</span>Bookings</button></div>
       <div class="sec-h"><h3>Members</h3></div><div class="card" id="g-mem"></div>
       <button class="btn ghost full" data-act="addPerson">${ic('plus', 16)} Add person without app</button>
       <button class="btn ghost full danger-t" id="g-leave">Leave group on this phone</button>`,
@@ -257,7 +277,7 @@ const Tools = {
         if (navigator.onLine === false) return toast('📴 No internet — it will sync automatically when it is back');
         toast('🔄 Syncing…', { ms: 1500 }); Sync.start(); };
       $('#g-inv', b).onclick = () => shareText(invite());
-      if ($('#g-share', b)) $('#g-share', b).onclick = () => { this.toggleShare(); draw(b); };
+      if ($('#g-share', b)) $('#g-share', b).onclick = (e) => { const x = e.target.closest('[data-m]'); if (x) { this.toggleShare(x.dataset.m); draw(b); } };
       $('#g-ping', b).onclick = () => this.ping();
       $('#g-meet', b).onclick = () => this.setMeet();
       $('#g-help', b).onclick = async () => { const p = Geo.pos || await Geo.once(); Sync.ping('help', 'needs help', p ? { lat: p.lat, lng: p.lng } : {}); toast('🚨 Alert sent'); };
@@ -268,11 +288,12 @@ const Tools = {
       $('#g-leave', b).onclick = async () => { if (await ask('Leave group?', 'Stops syncing on this phone. Your local copy of the trip stays.', { ok: 'Leave', danger: true })) { if (t.sharing) Geo.stopSharing(); t.code = null; t.sharing = false; save(); Sync.stop(); Sheet.close(); emit('sync'); } };
     } });
   },
-  async toggleShare() {
+  async toggleShare(mode) {
     const t = T(); if (!t.code) return this.group();
     if (!D.LIVE_SHARE) { toast('Live location sharing is off for now'); return; }
-    t.sharing = !t.sharing; save();
-    if (t.sharing) { Geo.start(); toast('📡 Sharing live location'); const p = Geo.pos || await Geo.once(); if (p) Geo.publishMe(); else toast('📍 Allow location permission'); }
+    if (mode === undefined) mode = t.sharing ? '' : 'saver';
+    t.sharing = mode || false; t.shareUntil = mode ? now() + 12 * 3600e3 : 0; save();
+    if (t.sharing) { Geo.restart(); toast(mode === 'saver' ? '🔋 Sharing location (battery saver)' : '📍 Sharing live location'); const p = Geo.pos || await Geo.once(); if (p) Geo.publishMe(); else toast('📍 Allow location permission'); }
     else { Geo.stopSharing(); toast('Location sharing off'); }
     emit('sync');
   },
@@ -380,10 +401,17 @@ const Tools = {
       <div class="fl">Your colour<div class="swatches" id="st-c">${D.COLORS.map((c) => `<button style="--c:${c}" class="${c === S.profile.color ? 'on' : ''}" data-c="${c}"></button>`).join('')}</div></div>
       <div class="fl">Theme<div class="seg" id="st-th">${[['dark', '🌙 Dark'], ['light', '☀️ Light'], ['auto', '⚙️ Auto']].map(([k, l]) => `<button data-v="${k}" class="${st.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div class="fl">Map style<div class="seg" id="st-ms">${[['street', '🗺️ Street'], ['dark', '🌙 Dark'], ['sat', '🛰️ Satellite']].map(([k, l]) => `<button data-v="${k}" class="${st.mapStyle === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <div class="fl">Language / भाषा / ભાષા<div class="seg" id="st-lang">${[['en', 'English'], ['hi', 'हिंदी'], ['gu', 'ગુજરાતી']].map(([k, l]) => `<button data-v="${k}" class="${(st.lang || 'en') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <label class="fl">My UPI ID<input id="st-upi" value="${esc(T() ? me(T()).upi || '' : '')}" placeholder="name@okhdfcbank" autocapitalize="off"></label>
+      <div class="sec-h"><h3>Phone & sync</h3></div>
+      ${Native.hasBg() ? `<button class="toggle-row sm ${st.bgSync ? 'on' : ''}" id="st-bg"><span class="grow"><b>🔄 Background sync</b><small class="mut">Keeps syncing when Safar is in the background (shows a small notification). Turn on during the trip.</small></span><span class="sw"><i></i></span></button>` : ''}
+      <button class="toggle-row sm ${st.groupAlerts !== false ? 'on' : ''}" id="st-al"><span class="grow"><b>🔔 Group alerts</b><small class="mut">"Ravi added ₹800" — when Safar is in the background</small></span><span class="sw"><i></i></span></button>
+      <div class="list card"><button class="li" id="st-rem">⏰<span class="grow">Reminders</span>${ic('chevR', 18)}</button><button class="li" id="st-up">✨<span class="grow">Check for update</span><small class="mut">v${VERSION}</small>${ic('chevR', 18)}</button></div>
       <div class="sec-h"><h3>Backup</h3></div>
-      <div class="card"><small class="mut">Save everything (all trips) as a file / text. Restore on a new phone.</small>
+      <div class="card"><small class="mut">Save everything (all trips) as a file / text. Restore on a new phone.${IS_NATIVE ? ' The app also keeps a daily backup in Documents/Safar/backups.' : ''} Photos & document files are not in the backup.</small>
+        <button class="btn pri full mt" id="st-drive">☁️ Save backup to Google Drive</button>
         <div class="row gap mt"><button class="btn ghost grow" id="st-exp">⬇️ Export</button><button class="btn ghost grow" id="st-imp">⬆️ Import</button></div>
-        <input type="file" id="st-file" accept="application/json,.json,text/plain" hidden></div>
+        <input type="file" id="st-file" accept="application/json,.json,text/plain" hidden><small class="mut">${st.lastBackup ? 'Last backup ' + ago(st.lastBackup) : ''}</small></div>
       <details class="card"><summary>Advanced — sync servers</summary><small class="mut">MQTT WebSocket brokers (comma separated). Everyone in a group must use the same. Leave empty for defaults.</small>
         <textarea id="st-br" rows="2" placeholder="${D.BROKERS.join(', ')}">${esc(st.brokers)}</textarea><button class="btn ghost full mt" id="st-brs">Save & reconnect</button></details>
       <button class="btn ghost full danger-t" id="st-reset">Reset app (delete everything)</button>
@@ -392,6 +420,12 @@ const Tools = {
       $('#st-n', b).addEventListener('change', (e) => { S.profile.name = e.target.value.trim(); save(); for (const t of Object.values(S.trips)) { const mm = t.members[t.meId]; if (mm && t.id === S.active) put('m', { ...mm, name: S.profile.name || mm.name }); } });
       $('#st-c', b).onclick = (e) => { const x = e.target.closest('[data-c]'); if (!x) return; S.profile.color = x.dataset.c; save(); $$('#st-c button', b).forEach((y) => y.classList.toggle('on', y === x)); const t = T(); put('m', { ...t.members[t.meId], color: S.profile.color }); };
       $('#st-th', b).onclick = (e) => { const x = e.target.closest('[data-v]'); if (!x) return; st.theme = x.dataset.v; save(); App.applyTheme(); $$('#st-th button', b).forEach((y) => y.classList.toggle('on', y === x)); };
+      $('#st-lang', b).onclick = (e) => { const x = e.target.closest('[data-v]'); if (x && x.dataset.v !== (st.lang || 'en')) I18N.set(x.dataset.v); };
+      $('#st-upi', b).addEventListener('change', (e) => { const t = T(); if (!t) return; const v = e.target.value.trim(); if (v && !/^[\w.\-]{2,}@[a-z]{2,}$/i.test(v)) return toast('Looks wrong — like name@bank'); put('m', { ...t.members[t.meId], upi: v || null }); toast('UPI saved'); });
+      const bg = $('#st-bg', b); if (bg) bg.onclick = () => { Native.bg(!st.bgSync); bg.classList.toggle('on', !!st.bgSync); toast(st.bgSync ? '🔄 Background sync on' : 'Background sync off'); };
+      $('#st-al', b).onclick = (e) => { st.groupAlerts = st.groupAlerts === false; save(); $('#st-al', b).classList.toggle('on', st.groupAlerts !== false); if (st.groupAlerts !== false) Native.askWebNotif(); };
+      $('#st-rem', b).onclick = () => Native.remSheet(); $('#st-up', b).onclick = () => Native.checkUpdate(true);
+      $('#st-drive', b).onclick = () => Native.toDrive();
       $('#st-ms', b).onclick = (e) => { const x = e.target.closest('[data-v]'); if (!x) return; Maps.setStyle(x.dataset.v); $$('#st-ms button', b).forEach((y) => y.classList.toggle('on', y === x)); };
       $('#st-exp', b).onclick = async () => { saveNow(); const txt = JSON.stringify(S);
         if (!IS_NATIVE) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = `safar-backup-${new Date().toISOString().slice(0, 10)}.json`; a.click(); toast('Backup downloaded'); }
