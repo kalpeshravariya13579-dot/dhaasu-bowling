@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0a0f1f">
+<link rel="icon" href="data:,">
+<title>Safar — add itinerary to your group</title>
+<style>
+  :root { --bg:#0a0f1f; --card:#121a33; --line:#24305a; --tx:#e8ecff; --mut:#93a0c8; --pri:#6d5dfc; --ok:#22c55e; --bad:#ef4444; --warn:#f59e0b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--tx); font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:22px; margin:6px 0 4px; } h2 { font-size:16px; margin:18px 0 8px; }
+  .mut { color:var(--mut); } .small { font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:12px 0; }
+  input[type=text] { width:100%; font-size:22px; letter-spacing:2px; text-align:center; padding:12px; border-radius:12px; border:1px solid var(--line); background:#0d1430; color:var(--tx); text-transform:uppercase; }
+  button { font:inherit; border:0; border-radius:12px; padding:13px 16px; cursor:pointer; }
+  .pri { background:var(--pri); color:#fff; font-weight:600; width:100%; font-size:16px; } .pri:disabled { opacity:.5; }
+  .ghost { background:transparent; color:var(--mut); border:1px solid var(--line); }
+  .row { display:flex; gap:8px; align-items:center; } .grow { flex:1; }
+  .day { margin-top:12px; font-weight:700; color:#c7cdf7; font-size:14px; }
+  .pl { display:flex; gap:8px; padding:5px 0; border-bottom:1px dashed #1e2950; font-size:14px; }
+  .pl .t { width:44px; color:var(--mut); flex:none; } .pl.skip { opacity:.45; text-decoration:line-through; }
+  label.chk { display:flex; gap:10px; align-items:flex-start; padding:8px 0; } label.chk input { width:20px; height:20px; margin-top:2px; flex:none; }
+  select { font:inherit; padding:8px; border-radius:10px; background:#0d1430; color:var(--tx); border:1px solid var(--line); }
+  .bar { height:8px; background:#1c2650; border-radius:8px; overflow:hidden; margin:10px 0; } .bar i { display:block; height:100%; width:0; background:var(--ok); transition:width .3s; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+  .hide { display:none; }
+  details summary { cursor:pointer; color:var(--mut); }
+  textarea { width:100%; background:#0d1430; color:var(--tx); border:1px solid var(--line); border-radius:10px; padding:8px; font-size:12px; }
+</style>
+</head>
+<body>
+<main>
+  <div style="font-size:40px">🧳</div>
+  <h1>Add itinerary to Safar</h1>
+  <p class="mut small" id="sub">Adds the full trip plan (places, times, notes & map pins) to your Safar group. Everyone in the group gets it on their phone when Safar syncs.</p>
+
+  <section id="s-code">
+    <div class="card">
+      <b>Group code</b>
+      <p class="mut small">Safar → Group → the 12-letter code.</p>
+      <input type="text" id="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">
+      <div style="height:10px"></div>
+      <button class="pri" id="go">Continue →</button>
+      <p class="small bad" id="code-err"></p>
+    </div>
+    <details class="card small"><summary>Advanced — sync servers</summary>
+      <p class="mut">Only change this if you changed the sync servers inside Safar's settings.</p>
+      <textarea id="brokers" rows="3"></textarea></details>
+  </section>
+
+  <section id="s-load" class="hide"><div class="card"><b id="load-t">Connecting to your group…</b><p class="mut small" id="load-d">This takes a few seconds.</p></div></section>
+
+  <section id="s-prev" class="hide">
+    <div class="card" id="grp"></div>
+    <div class="card" id="opts"></div>
+    <h2 id="new-h"></h2>
+    <div class="card" id="new-list"></div>
+    <div id="send-box" style="position:sticky;bottom:10px"><button class="pri" id="send">Add to Safar</button></div>
+  </section>
+
+  <section id="s-send" class="hide"><div class="card"><b id="send-t">Sending…</b><div class="bar"><i id="send-bar"></i></div><p class="mut small" id="send-d"></p></div></section>
+
+  <section id="s-done" class="hide"><div class="card" id="done"></div></section>
+</main>
+
+<script src="../safar/vendor/mqtt.min.js"></script>
+<script>
+'use strict';
+const DEFAULT_BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://broker.emqx.io:8084/mqtt', 'wss://test.mosquitto.org:8081'];
+const BUNDLE_URL = 'vn-2027.txt';
+const CATS = { sight: '🏛️', food: '🍜', stay: '🏨', shop: '🛍️', nature: '🌿', activity: '🎯', night: '🌙', transport: '✈️' };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const show = (id) => ['s-code', 's-load', 's-prev', 's-send', 's-done'].forEach((x) => $('#' + x).classList.toggle('hide', x !== id));
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]/g, '');
+const fmtDay = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const addDays = (d, n) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+
+const qsB = new URLSearchParams(location.search).get('brokers');
+$('#brokers').value = (qsB ? qsB.split(',') : DEFAULT_BROKERS).join('\n');
+$('#code').addEventListener('input', (e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); e.target.value = v.match(/.{1,4}/g)?.join('-') || ''; });
+$('#code').addEventListener('keydown', (e) => e.key === 'Enter' && $('#go').click());
+
+const G = { key: null, base: null, clients: [], meta: null, coll: {}, bundle: null, lastMsg: 0, plan: null };
+
+async function derive(code) {
+  const enc = new TextEncoder();
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('safar|' + code)));
+  G.base = 'safar/v1/' + [...h].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  const km = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveKey']);
+  G.key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: enc.encode('safar-salt-v1'), iterations: 150000, hash: 'SHA-256' }, km, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+function b64(bytes) { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); }
+function unb64(str) { const bin = atob(str.trim()); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return a; }
+async function enc(obj) { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, G.key, new TextEncoder().encode(JSON.stringify(obj)))); const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12); return b64(all); }
+async function dec(str) { const all = unb64(str); const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.subarray(0, 12) }, G.key, all.subarray(12)); return JSON.parse(new TextDecoder().decode(pt)); }
+
+$('#go').onclick = async () => {
+  const raw = $('#code').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (raw.length !== 12) { $('#code-err').textContent = 'Code should be 12 letters/numbers.'; return; }
+  const code = raw.match(/.{4}/g).join('-');
+  $('#code-err').textContent = ''; $('#go').disabled = true; $('#go').textContent = 'Checking…';
+  try {
+    await derive(code);
+    const txt = await (await fetch(BUNDLE_URL, { cache: 'no-store' })).text();
+    try { G.bundle = await dec(txt); } catch (e) { throw new Error('This code does not match the itinerary that was prepared for your group. Check the code in Safar → Group.'); }
+  } catch (e) { $('#code-err').textContent = e.message || 'Could not load the itinerary — check internet.'; $('#go').disabled = false; $('#go').textContent = 'Continue →'; return; }
+  connect();
+};
+
+function connect() {
+  show('s-load');
+  const urls = $('#brokers').value.split(/[\s,]+/).filter(Boolean);
+  if (!window.mqtt) { fail('Could not load the sync library. Check internet and reload.'); return; }
+  for (const url of urls) {
+    let c; try { c = mqtt.connect(url, { clientId: 'safar_imp_' + Math.random().toString(36).slice(2, 12), clean: true, keepalive: 30, reconnectPeriod: 4000, connectTimeout: 12000, protocolVersion: 4 }); } catch (e) { continue; }
+    c._url = url; c._acks = 0; c._ready = false;
+    c.on('connect', () => { c.subscribe(G.base + '/#', { qos: 1 }, () => { c._ready = true; G.lastMsg = Date.now(); }); });
+    c.on('message', (topic, payload) => onMsg(topic, payload));
+    G.clients.push(c);
+  }
+  const t0 = Date.now();
+  const tick = setInterval(() => {
+    const ready = G.clients.filter((c) => c.connected && c._ready).length;
+    $('#load-d').textContent = ready ? `Connected to ${ready} of ${G.clients.length} sync servers · reading your trip…` : 'Connecting to the sync servers…';
+    const quiet = Date.now() - G.lastMsg > 3000;
+    if ((ready && quiet && G.meta && Date.now() - t0 > 4000) || Date.now() - t0 > 25000) {
+      clearInterval(tick);
+      if (!G.meta) fail(ready ? 'Connected, but your group’s trip was not found on the sync servers. Open Safar on a phone that has this trip (with internet) for a minute so it re-uploads, then try again.' : 'Could not reach the sync servers. Check the internet (Wi-Fi/mobile data) and try again.');
+      else preview();
+    }
+  }, 400);
+}
+
+async function onMsg(topic, payload) {
+  if (!topic.startsWith(G.base + '/')) return;
+  G.lastMsg = Date.now();
+  const [kind, id] = topic.slice(G.base.length + 1).split('/');
+  if (!['meta', 'm', 'p'].includes(kind)) return; // only need trip details, people & places
+  const str = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+  if (!str) return;
+  let rec; try { rec = await dec(str); } catch (e) { return; }
+  if (!rec || !rec.u) return;
+  if (kind === 'meta') { if (!G.meta || rec.u > G.meta.u) G.meta = rec; return; }
+  const c = (G.coll[kind] ||= {}); if (!c[id] || rec.u > c[id].u) c[id] = rec;
+}
+
+const live = (k) => Object.values(G.coll[k] || {}).filter((r) => r && !r.del);
+
+function preview() {
+  const b = G.bundle, m = G.meta, people = live('m');
+  const existing = live('p');
+  const exIds = new Set(Object.keys(G.coll.p || {}));
+  const exNames = new Set(existing.map((p) => norm(p.name) + '|' + (p.day || '')));
+  const items = b.places.map((p) => ({ ...p, skip: exIds.has(p.id) ? 'already added' : exNames.has(norm(p.name) + '|' + (p.day || '')) ? 'already in your plan' : '' }));
+  const newKeys = new Set(b.places.map((x) => norm(x.name) + '|' + (x.day || '')));
+  // old places = not from this itinerary and not the same place/day as one of its stops (those are kept as they are)
+  const old = existing.filter((p) => !b.places.some((x) => x.id === p.id) && !newKeys.has(norm(p.name) + '|' + (p.day || '')));
+  const oldPending = old.filter((p) => p.status !== 'done');
+  const toAdd = items.filter((p) => !p.skip);
+  G.plan = { items, toAdd, oldPending };
+  const dates = m.start === b.start && m.end === b.end;
+  const me = people.find((x) => !x.manual && /kalpesh/i.test(x.name)) || people.find((x) => !x.manual) || people[0];
+
+  $('#grp').innerHTML = `<b>${esc(m.name || 'Your trip')}</b><div class="mut small">${m.start ? fmtDay(m.start) + ' – ' + fmtDay(m.end || m.start) : 'No dates yet'} · ${people.length} people · ${existing.length} places now</div>
+    <div class="small" style="margin-top:6px">${people.map((x) => esc(x.name)).join(' · ')}</div>`;
+  $('#opts').innerHTML = `
+    ${dates ? '<div class="small ok">✓ Trip dates already 21 Jan – 2 Feb 2027</div>' : `<label class="chk"><input type="checkbox" id="o-dates" checked><span><b>Change trip dates to ${fmtDay(b.start)} – ${fmtDay(b.end)} 2027</b><br><span class="mut small">Needed so all 13 days show up. Now: ${m.start ? fmtDay(m.start) + ' – ' + fmtDay(m.end || m.start) : 'no dates'}.</span></span></label>`}
+    ${oldPending.length ? `<label class="chk"><input type="checkbox" id="o-old"><span><b>Remove ${oldPending.length} old place${oldPending.length > 1 ? 's' : ''} already in the plan</b><br><span class="mut small">Not done yet: ${oldPending.slice(0, 12).map((p) => esc(p.name)).join(', ')}${oldPending.length > 12 ? '…' : ''}. Tick this only if this new itinerary should replace them. Places marked done are always kept.</span></span></label>` : ''}
+    <div class="row small" style="margin-top:8px"><span class="grow mut">Show as added by</span><select id="o-by">${people.map((x) => `<option value="${esc(x.id)}" ${x === me ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>`;
+  const days = []; for (let d = b.start; d <= b.end; d = addDays(d, 1)) days.push(d);
+  const groups = [...days.map((d, i) => [d, `Day ${i + 1} · ${fmtDay(d)}`]), ['', '☆ Wishlist']];
+  $('#new-h').textContent = `${toAdd.length} places to add${items.length - toAdd.length ? ` · ${items.length - toAdd.length} already there` : ''}`;
+  $('#new-list').innerHTML = groups.map(([d, lab]) => { const l = items.filter((p) => (p.day || '') === d); if (!l.length) return '';
+    return `<div class="day">${lab}</div>` + l.map((p) => `<div class="pl ${p.skip ? 'skip' : ''}"><span class="t">${p.time || ''}</span><span>${CATS[p.cat] || '📍'}</span><span class="grow">${esc(p.name)}${p.lat == null ? ' <span class="mut small">(no pin yet)</span>' : ''}${p.skip ? ` <span class="small">(${p.skip})</span>` : ''}</span></div>`).join(''); }).join('');
+  $('#send').textContent = toAdd.length ? `➕ Add ${toAdd.length} places to Safar` : 'Update trip';
+  $('#send').disabled = !toAdd.length && dates;
+  show('s-prev');
+}
+
+$('#send').onclick = async () => {
+  const b = G.bundle, P = G.plan, now = Date.now();
+  const by = $('#o-by')?.value || null;
+  const recs = [];
+  if ($('#o-dates')?.checked) { const { id, ...m } = G.meta; recs.push(['meta', { id: 'trip', ...m, start: b.start, end: b.end, u: now }]); }
+  P.toAdd.forEach((p, i) => { const { skip, ...r } = p; recs.push(['p', { ...r, by, u: now + 1 + i }]); });
+  if ($('#o-old')?.checked) P.oldPending.forEach((p, i) => recs.push(['p', { id: p.id, del: 1, u: now + 500 + i }]));
+  if (!recs.length) return;
+  show('s-send');
+  const live_ = G.clients.filter((c) => c.connected);
+  if (!live_.length) { fail('Lost the connection to the sync servers. Check internet and try again.'); return; }
+  const need = recs.length; live_.forEach((c) => (c._acks = 0));
+  for (const c of live_) for (const [kind, rec] of recs) {
+    const payload = await enc(rec);
+    c.publish(`${G.base}/${kind}/${rec.id}`, payload, { qos: 1, retain: true }, (err) => { if (!err) c._acks++; });
+  }
+  const t0 = Date.now();
+  const tick = setInterval(() => {
+    const best = Math.max(...live_.map((c) => c._acks));
+    const full = live_.filter((c) => c._acks >= need).length;
+    $('#send-bar').style.width = Math.round((100 * best) / need) + '%';
+    $('#send-d').textContent = `${best} / ${need} saved · ${full} of ${live_.length} servers done`;
+    if (full === live_.length || (full && Date.now() - t0 > 15000) || Date.now() - t0 > 45000) {
+      clearInterval(tick);
+      if (!full) { fail('The sync servers did not confirm. Check internet and press Continue again — nothing gets duplicated.'); return; }
+      const nAdd = P.toAdd.length, nDel = recs.filter(([k, r]) => r.del).length, dated = recs.some(([k]) => k === 'meta');
+      $('#done').innerHTML = `<div style="font-size:40px">✅</div><h2>Itinerary added to your group</h2>
+        <p>${nAdd} places added${dated ? ' · trip dates set to 21 Jan – 2 Feb 2027' : ''}${nDel ? ` · ${nDel} old places removed` : ''}.</p>
+        <p class="mut small">Open Safar on each phone with internet — the plan arrives within a few seconds (you'll see “☁️ Synced · ↓ new”). Phones that are offline get it next time they open Safar online.</p>
+        <p class="mut small">Running this page again won't create duplicates.</p>`;
+      show('s-done');
+      setTimeout(() => G.clients.forEach((c) => { try { c.end(); } catch (e) {} }), 3000);
+    }
+  }, 300);
+};
+
+function fail(msg) { G.clients.forEach((c) => { try { c.end(true); } catch (e) {} }); G.clients = []; G.meta = null; G.coll = {};
+  $('#done').innerHTML = `<div style="font-size:36px">⚠️</div><p class="bad">${esc(msg)}</p><button class="ghost" onclick="location.reload()">Try again</button>`; show('s-done'); }
+</script>
+</body>
+</html>
