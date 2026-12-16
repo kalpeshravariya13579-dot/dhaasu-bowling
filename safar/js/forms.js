@@ -304,7 +304,7 @@ const Forms = {
       const thumb = async () => { const el = $('#ef-thumb', b); const d = img !== undefined ? img : base ? await Photos.bill(t, base.id) : null; el.hidden = !d; if (d) el.src = d; $('#ef-ph', b).textContent = d ? '📷 Change' : '📷 Bill photo'; };
       thumb();
       $('#ef-thumb', b).onclick = async () => { const d = img !== undefined ? img : await Photos.bill(t, base.id); if (!d) return;
-        Sheet.open(`<div class="sh-h"><h3>🧾 Bill</h3>${closeBtn()}</div><div class="iv"><img src="${d}" alt=""></div><button class="btn danger ghost full" id="bp-del">${ic('trash', 16)} Remove photo</button>`, { full: true, onMount: (c) => { wireClose(c); $('#bp-del', c).onclick = () => { img = null; Sheet.close(); thumb(); }; } }); };
+        Sheet.open(`<div class="sh-h"><h3>🧾 Bill</h3>${closeBtn()}</div><div class="iv" id="bp-iv"><img src="${d}" alt=""></div><p class="mut small center">Tap the photo to zoom</p><button class="btn danger ghost full" id="bp-del">${ic('trash', 16)} Remove photo</button>`, { full: true, onMount: (c) => { wireClose(c); $('#bp-iv', c).onclick = () => Viewer.open({ name: 'Bill', pages: [d] }); $('#bp-del', c).onclick = () => { img = null; Sheet.close(); thumb(); }; } }); };
       $('#ef-ph', b).onclick = async () => { const fl = await pickFile('image/*'); if (!fl) return; img = await readImage(fl, 1600, 0.8); thumb(); };
       $('#ef-scan', b).onclick = async () => {
         const fl = await pickFile('image/*', { capture: 'environment' }); if (!fl) return;

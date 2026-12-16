@@ -1,12 +1,12 @@
 {
- "version": "1.4.0",
+ "version": "1.4.1",
  "apk": "app/Safar.apk",
  "notes": [
+  "Documents: pinch-zoom, double-tap zoom, swipe pages — PDFs stay sharp at any zoom",
+  "Original photos & PDFs are kept (full clarity); Word .docx opens inside the app; any other file opens in another app",
   "Mode of payment on every payment: Cash / UPI (which app) / Card (which card) / Forex / Bank, with ref no.",
   "\"My payments by mode\" in Money → Mine, and a Payment modes sheet in the Excel report",
   "Location permission fixed — map, \"Use my location\", live location and walk/drive now work",
-  "Couple-wise split, kitty (common pot), my wallet, item-wise bills",
-  "UPI pay & ask in Settle up, bill photo + bill scan",
-  "Bookings show in the plan, Wi-Fi / SIM, driver card in Vietnamese"
+  "Couple-wise split, kitty (common pot), my wallet, item-wise bills"
  ]
 }

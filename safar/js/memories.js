@@ -21,6 +21,7 @@ const Memories = {
     Sheet.open(`<div class="sh-h"><h3>📸 <span id="mv-n"></span></h3>${closeBtn()}</div><div class="iv"><img id="mv-img" alt=""></div>
       <div class="row gap"><button class="btn ghost" id="mv-p">${ic('up', 16)}</button><button class="btn ghost" id="mv-x">${ic('down', 16)}</button><span class="grow"></span><button class="btn ghost" id="mv-sh">${ic('share', 16)}</button><button class="btn danger ghost" id="mv-del">${ic('trash', 16)}</button></div>`,
     { full: true, onMount: (b) => { wireClose(b); const show = () => { $('#mv-img', b).src = l[i].d; $('#mv-n', b).textContent = `${i + 1}/${l.length}`; }; show();
+      $('#mv-img', b).onclick = () => Viewer.open({ name: 'Photo', pages: l.map((x) => x.d), start: i });
       $('#mv-p', b).onclick = () => { i = (i - 1 + l.length) % l.length; show(); }; $('#mv-x', b).onclick = () => { i = (i + 1) % l.length; show(); };
       $('#mv-sh', b).onclick = async () => { const blob = await (await fetch(l[i].d)).blob(); saveBlob(`safar-photo-${i + 1}.jpg`, blob); };
       $('#mv-del', b).onclick = async () => { if (!(await ask('Delete photo?', 'Only from Safar — your phone gallery keeps it.', { ok: 'Delete', danger: true }))) return;

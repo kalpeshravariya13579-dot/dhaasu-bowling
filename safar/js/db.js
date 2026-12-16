@@ -39,10 +39,3 @@ function pickFile(accept = 'image/*', { capture, multiple } = {}) {
   return new Promise((res) => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; if (capture) i.setAttribute('capture', capture); if (multiple) i.multiple = true;
     i.onchange = () => res(multiple ? [...i.files] : i.files[0] || null); i.click(); });
 }
-function viewImages(list, start = 0, title = '') { // fullscreen pager for data URLs
-  if (!list.length) return; let i = start;
-  Sheet.open(`<div class="sh-h"><h3>${esc(title) || '🖼️'}</h3><small class="mut" id="iv-n"></small>${closeBtn()}</div><div class="iv"><img id="iv-img" alt=""></div>
-    ${list.length > 1 ? `<div class="row gap"><button class="btn ghost grow" id="iv-p">${ic('up', 16)} Prev</button><button class="btn ghost grow" id="iv-x">Next ${ic('down', 16)}</button></div>` : ''}`,
-  { full: true, onMount: (b) => { wireClose(b); const show = () => { $('#iv-img', b).src = list[i]; $('#iv-n', b).textContent = list.length > 1 ? `${i + 1}/${list.length}` : ''; }; show();
-    const p = $('#iv-p', b), x = $('#iv-x', b); if (p) { p.onclick = () => { i = (i - 1 + list.length) % list.length; show(); }; x.onclick = () => { i = (i + 1) % list.length; show(); }; } } });
-}

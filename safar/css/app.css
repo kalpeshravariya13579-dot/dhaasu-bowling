@@ -469,3 +469,18 @@ input.pin { font-size: 28px; letter-spacing: .4em; text-align: center; font-weig
 .pm-box > span { display: block; margin-bottom: 6px; } .pm-m { margin-bottom: 0; }
 .pm-sub { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); }
 .pm-sub > small { display: block; margin-bottom: 6px; font-size: 12px; } .pm-sub .chips { margin-bottom: 0; } .pm-sub input { font-size: 14px; padding: 10px 12px; }
+/* ---------- v1.4.1: zoom viewer ---------- */
+.sheet.viewer { top: 0; height: 100%; max-height: none; border-radius: 0; background: #000; padding: 0; }
+.sheet.viewer .sheet-grab { display: none; }
+.sheet.viewer .sheet-body { height: 100%; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.vw-top, .vw-bot { display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; background: rgba(0,0,0,.85); color: #fff; z-index: 2; }
+.vw-bot { justify-content: center; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); gap: 14px; } .vw-bot span { min-width: 58px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.vw-top .ib, .vw-bot .ib { background: rgba(255,255,255,.12); color: #fff; font-size: 20px; font-weight: 800; } .vw-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; }
+.vw-box { position: relative; flex: 1; overflow: hidden; touch-action: none; background: #111; }
+.vw-c { position: absolute; left: 0; top: 0; transform-origin: 0 0; } .vw-c img, .vw-c canvas { display: block; user-select: none; -webkit-user-drag: none; background: #fff; }
+.vw-hd { position: absolute; left: 0; top: 0; display: none; pointer-events: none; }
+.vw-msg { position: absolute; inset: 30% 24px auto; text-align: center; color: #cbd5e1; font-size: 14px; pointer-events: none; }
+.docx-page { background: #fff; color: #111; padding: 22px 18px; font: 14px/1.5 Georgia, 'Times New Roman', serif; min-height: 100%; }
+.docx-page img { max-width: 100%; height: auto; } .docx-page table { border-collapse: collapse; width: 100%; } .docx-page td, .docx-page th { border: 1px solid #bbb; padding: 4px 6px; }
+.fchip img { width: 26px; height: 26px; object-fit: cover; border-radius: 6px; }
+.iv { cursor: zoom-in; }

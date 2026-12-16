@@ -1,8 +1,8 @@
 /* Safar service worker: offline app shell + map tile cache */
-const V = 'safar-v1.4.0';
+const V = 'safar-v1.4.1';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js', 'vendor/mqtt.min.js', 'vendor/qrcode.js',
-  'js/data.js', 'js/util.js', 'js/store.js', 'js/db.js', 'js/sync.js', 'js/maps.js', 'js/forms.js', 'js/money.js', 'js/group.js', 'js/vault.js', 'js/memories.js', 'js/tools.js', 'js/i18n.js', 'js/native.js', 'js/app.js',
-  'vendor/xlsx.mini.min.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'icons/icon-192.png', 'icons/icon-512.png'];
+  'js/data.js', 'js/util.js', 'js/store.js', 'js/db.js', 'js/sync.js', 'js/maps.js', 'js/forms.js', 'js/money.js', 'js/group.js', 'js/viewer.js', 'js/vault.js', 'js/memories.js', 'js/tools.js', 'js/i18n.js', 'js/native.js', 'js/app.js',
+  'vendor/xlsx.mini.min.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'vendor/mammoth.browser.min.js', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== V && k !== 'safar-tiles').map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

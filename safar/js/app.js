@@ -1,5 +1,5 @@
 /* Safar — app shell, screens, actions */
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 let lastXY = [innerWidth / 2, innerHeight / 2];
 document.addEventListener('pointerdown', (e) => { lastXY = [e.clientX, e.clientY]; }, true);
 
