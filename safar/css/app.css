@@ -465,3 +465,7 @@ input.pin { font-size: 28px; letter-spacing: .4em; text-align: center; font-weig
 .reel-box canvas { width: 100%; max-width: 300px; display: block; margin: 0 auto 10px; border-radius: 16px; } .reel-v { width: 100%; max-height: 60vh; border-radius: 16px; background: #000; margin-bottom: 10px; }
 .toggle-row.sm { padding: 10px 12px; margin-bottom: 12px; } .toggle-row.on .sw { background: var(--ok); }
 .leg.rem small { display: block; }
+/* ---------- v1.4: mode of payment ---------- */
+.pm-box > span { display: block; margin-bottom: 6px; } .pm-m { margin-bottom: 0; }
+.pm-sub { margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); }
+.pm-sub > small { display: block; margin-bottom: 6px; font-size: 12px; } .pm-sub .chips { margin-bottom: 0; } .pm-sub input { font-size: 14px; padding: 10px 12px; }

@@ -1,5 +1,5 @@
 /* Safar service worker: offline app shell + map tile cache */
-const V = 'safar-v1.3.1';
+const V = 'safar-v1.4.0';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'vendor/leaflet/leaflet.css', 'vendor/leaflet/leaflet.js', 'vendor/mqtt.min.js', 'vendor/qrcode.js',
   'js/data.js', 'js/util.js', 'js/store.js', 'js/db.js', 'js/sync.js', 'js/maps.js', 'js/forms.js', 'js/money.js', 'js/group.js', 'js/vault.js', 'js/memories.js', 'js/tools.js', 'js/i18n.js', 'js/native.js', 'js/app.js',
   'vendor/xlsx.mini.min.js', 'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'icons/icon-192.png', 'icons/icon-512.png'];

@@ -186,12 +186,12 @@ const Forms = {
       <div class="ph-row"><button type="button" class="btn ghost sm" id="ef-ph">📷 Bill photo</button><button type="button" class="btn ghost sm" id="ef-scan">🔍 Scan bill</button><span class="grow"></span><img id="ef-thumb" class="thumb" alt="" hidden></div>
       ${isBk ? '' : `<label class="fl">What for?<input id="ef-t" value="${esc(f.t)}" placeholder="e.g. Dinner, Grab ride, Tickets"></label>
       <div class="chips wrap" id="ef-cat">${cats}</div>`}
+      <div class="fl" id="ef-byb">Paid by<div class="chips wrap" id="ef-by"></div></div>
+      ${PayMode.html()}
       <div id="ef-grp">
-        <div class="fl">Paid by<div class="chips wrap" id="ef-by"></div></div>
         <div class="fl">Split<div class="seg" id="ef-m">${[['eq', 'Equally'], ['ex', 'Exact'], ['sh', 'Shares'], ['it', 'Items']].map(([k, l]) => `<button type="button" data-m="${k}" class="${f.sp.m === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
         <div id="ef-split" class="split"></div>
       </div>
-      <div id="ef-pwb"></div>
       <div class="row gap"><label class="fl grow">${isBk ? 'Paid on / expense date' : 'Date'}<input type="date" id="ef-d" value="${f.d || ''}"></label></div>
       ${isBk ? '' : `<label class="fl">Note<input id="ef-n" value="${esc(f.n || '')}" placeholder="optional"></label>`}
       ${!isBk && f.bk ? `<p class="mut small">${(D.BOOK_TYPES[f.bk] || D.BOOK_TYPES.other)[0]} Added from a booking on someone's phone</p>` : ''}
@@ -214,8 +214,9 @@ const Forms = {
         return f.sp;
       };
       const rate = () => (base && base.c === f.c && base.r ? base.r : (rateOf(f.c) ? 1 / rateOf(f.c) : null));
-      const showWallet = () => { const box = $('#ef-pwb', b); const on = isP || f.by === t.meId; if (on && !box.innerHTML) { box.innerHTML = Wallet.chips(t, f.pw); Wallet.wire(b, 'ef-pw', (v) => (f.pw = v || null)); } box.style.display = on ? '' : 'none'; };
-      const modeUI = () => { $('#ef-grp', b).style.display = isP ? 'none' : ''; $('#ef-h', b).textContent = isBk ? (bkNew ? 'Add booking' : 'Edit booking') : isP ? (id ? 'Edit personal expense' : 'Add expense') : id ? 'Edit expense' : 'Add expense';
+      const pst = { pm: base ? base.pm || null : PayMode.last(t, f.by), by: f.by, c: f.c, pw: f.pw || null }; // mode of payment
+      const showWallet = () => { pst.by = isP ? t.meId : f.by; pst.c = f.c; PayMode.render(b, t, pst); };
+      const modeUI = () => { $('#ef-grp', b).style.display = isP ? 'none' : ''; $('#ef-byb', b).style.display = isP ? 'none' : ''; $('#ef-h', b).textContent = isBk ? (bkNew ? 'Add booking' : 'Edit booking') : isP ? (id ? 'Edit personal expense' : 'Add expense') : id ? 'Edit expense' : 'Add expense';
         $('#ef-a', b).readOnly = f.sp.m === 'it' && !isP; showWallet(); renderSplit(); };
       const renderPayers = () => {
         $('#ef-by', b).innerHTML = mem.map((x) => `<button type="button" class="pchip ${f.by === x.id ? 'on' : ''}" data-p="${x.id}"><span class="av sm" style="--c:${x.color}">${esc(initials(x.name))}</span>${esc(x.id === t.meId ? 'Me' : x.name.split(' ')[0])}</button>`).join('') +
@@ -276,7 +277,7 @@ const Forms = {
         else left.innerHTML = '';
       };
       $('#ef-a', b).addEventListener('input', upd);
-      $('#ef-c', b).onchange = (e) => { f.c = e.target.value; upd(); };
+      $('#ef-c', b).onchange = (e) => { f.c = e.target.value; upd(); showWallet(); };
       $('#ef-pp', b).onclick = (e) => { const c = e.target.closest('[data-pp]'); if (!c) return; f.pp = c.dataset.pp === '1'; renderSplit(); };
       const who = $('#ef-who', b); if (who) who.onclick = (e) => { const c = e.target.closest('[data-w]'); if (!c) return; isP = c.dataset.w === 'p'; $$('#ef-who button', b).forEach((x) => x.classList.toggle('on', x === c)); if (isP && f.sp.m === 'it') { f.sp.m = 'eq'; $$('#ef-m button', b).forEach((x) => x.classList.toggle('on', x.dataset.m === 'eq')); } modeUI(); };
       const cb = $('#ef-cat', b); if (cb) cb.onclick = (e) => { const c = e.target.closest('[data-c]'); if (!c) return; f.cat = c.dataset.c; $$('#ef-cat .chip', b).forEach((x) => x.classList.toggle('on', x === c)); };
@@ -288,7 +289,7 @@ const Forms = {
         $('#bk-sh', b).onclick = () => { bk.sh = !bk.sh; bk.shTouched = true; $('#bk-sh', b).classList.toggle('on', bk.sh); $('#bk-vs', b).textContent = bk.sh ? 'shared with group' : 'only on this phone'; }; }
       $('#ef-by', b).onclick = (e) => { const c = e.target.closest('[data-p]'); if (!c) return;
         if (c.dataset.p === '+') return Tools.addPerson((rec) => { mem = people(t); f.sp.w[rec.id] = f.sp.m === 'ex' ? 0 : 1; if (f.items) f.items.forEach((x) => x.who.push(rec.id)); renderPayers(); renderSplit(); });
-        f.by = c.dataset.p; $$('#ef-by .pchip', b).forEach((x) => x.classList.toggle('on', x === c)); showWallet(); };
+        f.by = c.dataset.p; $$('#ef-by .pchip', b).forEach((x) => x.classList.toggle('on', x === c)); if (!pst.touched && !base) pst.pm = PayMode.last(t, f.by); showWallet(); };
       $('#ef-m', b).onclick = (e) => { const c = e.target.closest('[data-m]'); if (!c || c.dataset.m === f.sp.m) return;
         const tot = A(); if (f.pp) { $('#ef-a', b).value = tot ? String(tot) : ''; f.pp = false; }
         const prev = f.sp.m; const sp0 = prev === 'it' ? { w: itemsW() } : f.sp; f.sp = { m: c.dataset.m, w: { ...sp0.w } };
@@ -328,7 +329,7 @@ const Forms = {
       const savePhoto = async (eid, local) => { if (img === undefined) return; try { await Photos.setBill(t, eid, img, { local }); } catch (e) { console.error(e); } };
       const done = () => { saved = true; Sheet.close(); try { opt.onDone && opt.onDone(); } catch (e) { console.error(e); } };
       $('#ef-save', b).onclick = async () => {
-        const a = A(); const pw = isP || f.by === t.meId ? Wallet.picked(b, 'ef-pw') : null;
+        const a = A(); pst.by = isP ? t.meId : f.by; const { pm, pw } = PayMode.value(pst); PayMode.remember(t, pst.by, pm);
         if (isBk) {
           const doc = { id: bk.id, type: bk.type, title: $('#bk-t', b).value.trim() || BT()[3], val: $('#bk-v', b).value.trim(), sh: !!bk.sh, d: $('#bk-d', b).value, tm: $('#bk-tm', b).value,
             d2: BT()[7] ? $('#bk-d2', b).value : '', tm2: BT()[7] ? $('#bk-tm2', b).value : '', addr: $('#bk-ad', b).value.trim(), eid: linked ? linked.id : null,
@@ -338,14 +339,14 @@ const Forms = {
             saveDoc(doc); done(); toast(`${BT()[0]} Booking saved`); return;
           }
           const ok = check(a); if (!ok) return;
-          const rec = { ...f, a, r: ok.r, sp: ok.sp, cat: BT()[2], t: doc.title, d: $('#ef-d', b).value || doc.d, bk: doc.type, pw }; ['pp', 'cp', 'items', 'tax'].forEach((k) => delete rec[k]);
+          const rec = { ...f, a, r: ok.r, sp: ok.sp, cat: BT()[2], t: doc.title, d: $('#ef-d', b).value || doc.d, bk: doc.type, pw, pm }; ['pp', 'cp', 'items', 'tax'].forEach((k) => delete rec[k]); if (!pm) delete rec.pm;
           put('e', rec); doc.eid = rec.id; saveDoc(doc); await savePhoto(rec.id); done();
           toast(`${BT()[0]} ${fmtMoney(a, f.c)} saved · ${Object.keys(ok.sp.w).length > 1 ? 'split ' + Object.keys(ok.sp.w).length + ' ways' : 'personal'}`); return;
         }
         if (!(a > 0)) { toast('Enter an amount'); $('#ef-a', b).focus(); return; }
         const ok = check(a); if (!ok) return;
         const cat = D.EXP_CATS[f.cat] || D.EXP_CATS.other;
-        const rec = { ...f, a, r: ok.r, sp: ok.sp, t: $('#ef-t', b).value.trim() || cat[1], d: $('#ef-d', b).value, n: $('#ef-n', b).value.trim(), pw }; ['pp', 'cp', 'items', 'tax'].forEach((k) => delete rec[k]);
+        const rec = { ...f, a, r: ok.r, sp: ok.sp, t: $('#ef-t', b).value.trim() || cat[1], d: $('#ef-d', b).value, n: $('#ef-n', b).value.trim(), pw, pm }; ['pp', 'cp', 'items', 'tax'].forEach((k) => delete rec[k]); if (!pm) delete rec.pm;
         if (isP) { rec.k = 'pers'; rec.by = t.meId; rec.u = now(); t.pexp[rec.id] = rec; save(); emit('data'); await savePhoto(rec.id, true); done(); toast(id ? 'Updated' : `🔒 ${fmtMoney(a, f.c)} added (only you)`); return; }
         put('e', rec); await savePhoto(rec.id); done(); toast(id ? 'Expense updated' : `💸 ${fmtMoney(a, f.c)} added`);
       };
@@ -359,7 +360,11 @@ const Forms = {
   },
   settleDetail(e) {
     const to = Object.keys(e.sp?.w || {})[0];
-    Sheet.open(`<div class="sh-h"><h3>🤝 Settlement</h3>${closeBtn()}</div><p><b>${esc(member(e.by).name)}</b> paid <b>${esc(member(to).name)}</b></p><div class="tv">${fmtMoney(e.a, e.c)}</div><p class="mut small">${fmtDay(e.d)}</p>
-      <button class="btn danger ghost full" id="sd-del">${ic('trash', 18)} Undo settlement</button>`, { onMount: (b) => { wireClose(b); $('#sd-del', b).onclick = async () => { if (await ask('Undo this settlement?', '', { ok: 'Undo', danger: true })) { del('e', e.id); Sheet.close(); } }; } });
+    Sheet.open(`<div class="sh-h"><h3>🤝 Settlement</h3>${closeBtn()}</div><p><b>${esc(member(e.by).name)}</b> paid <b>${esc(member(to).name)}</b></p><div class="tv">${fmtMoney(e.a, e.c)}</div>
+      <p class="mut small">${fmtDay(e.d)} · ${e.pm ? esc(PayMode.short(e.pm)) + (e.pm.ref ? ' · ref ' + esc(e.pm.ref) : '') : 'Mode not set'}</p>
+      ${e.by !== 'kitty' ? `<button class="btn ghost full" id="sd-pm">🧾 ${e.pm ? 'Change' : 'Add'} mode of payment</button>` : ''}
+      <button class="btn danger ghost full" id="sd-del">${ic('trash', 18)} Undo settlement</button>`, { onMount: (b) => { wireClose(b);
+      $('#sd-del', b).onclick = async () => { if (await ask('Undo this settlement?', '', { ok: 'Undo', danger: true })) { del('e', e.id); Sheet.close(); } };
+      const pb = $('#sd-pm', b); if (pb) pb.onclick = async () => { Sheet.close(); const r = await PayMode.ask('🧾 How was it paid?', `${esc(member(e.by).name)} → ${esc(member(to).name)} · ${fmtMoney(e.a, e.c)}`, { by: e.by, c: e.c, preset: e.pm }); if (r) { const rec = { ...T().expenses[e.id], pm: r.pm, pw: r.pw }; if (!r.pm) delete rec.pm; put('e', rec); toast('Saved'); } }; } });
   }
 };

@@ -1,5 +1,5 @@
 /* Safar — app shell, screens, actions */
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 let lastXY = [innerWidth / 2, innerHeight / 2];
 document.addEventListener('pointerdown', (e) => { lastXY = [e.clientX, e.clientY]; }, true);
 
@@ -250,10 +250,10 @@ const App = {
       const di = days.indexOf(d); const tot = l.filter((e) => e.k !== 'settle').reduce((s, e) => s + expHome(e), 0);
       return `<div class="eg-h"><b>${d === '—' ? 'No date' : fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' })}${di >= 0 ? ` · Day ${di + 1}` : ''}</b><small>${fmtMoney(tot, t.meta.home)}</small></div>` +
         l.map((e) => {
-          if (e.k === 'settle') { const to = Object.keys(e.sp?.w || {})[0]; return `<div class="exp settle" data-act="expForm" data-id="${e.id}"><div class="exp-ic">${to === 'kitty' || e.by === 'kitty' ? '🏦' : '🤝'}</div><div class="exp-b"><div class="exp-t">${esc(nm(e.by))} → ${esc(nm(to))}</div><div class="exp-s">${to === 'kitty' ? 'Put in kitty' : e.by === 'kitty' ? 'Kitty return' : 'Settlement'}</div></div><div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b></div></div>`; }
+          if (e.k === 'settle') { const to = Object.keys(e.sp?.w || {})[0]; return `<div class="exp settle" data-act="expForm" data-id="${e.id}"><div class="exp-ic">${to === 'kitty' || e.by === 'kitty' ? '🏦' : '🤝'}</div><div class="exp-b"><div class="exp-t">${esc(nm(e.by))} → ${esc(nm(to))}</div><div class="exp-s">${to === 'kitty' ? 'Put in kitty' : e.by === 'kitty' ? 'Kitty return' : 'Settlement'}${e.pm && e.by !== 'kitty' ? ' · ' + esc(PayMode.short(e.pm)) : ''}</div></div><div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b></div></div>`; }
           const c = D.EXP_CATS[e.cat] || D.EXP_CATS.other; const sh = Object.keys(shares(e)); const n = sh.length;
           return `<div class="exp" data-act="expForm" data-id="${e.id}"><div class="exp-ic" style="--q:${c[2]}">${c[0]}</div>
-            <div class="exp-b"><div class="exp-t">${esc(e.t || c[1])}</div><div class="exp-s">${e.bk ? '📄 ' : e.pid ? '📍 ' : ''}${Photos.has(t, e.id) ? '📷 ' : ''}${esc(nm(e.by))} paid · ${e.sp?.u ? '👫 by couple' : e.sp?.it ? '🧾 items' : n > 1 ? 'split ' + n : n === 1 && sh[0] === e.by ? 'personal' : 'for ' + esc(nm(sh[0]))}</div></div>
+            <div class="exp-b"><div class="exp-t">${esc(e.t || c[1])}</div><div class="exp-s">${e.bk ? '📄 ' : e.pid ? '📍 ' : ''}${Photos.has(t, e.id) ? '📷 ' : ''}${esc(nm(e.by))} paid${e.pm && e.by !== 'kitty' ? ' · ' + esc(PayMode.short(e.pm)) : ''} · ${e.sp?.u ? '👫 by couple' : e.sp?.it ? '🧾 items' : n > 1 ? 'split ' + n : n === 1 && sh[0] === e.by ? 'personal' : 'for ' + esc(nm(sh[0]))}</div></div>
             <div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b>${e.c !== t.meta.home ? `<small>${fmtMoney(expHome(e), t.meta.home)}</small>` : ''}</div></div>`;
         }).join('');
     }).join('');
@@ -301,11 +301,12 @@ const App = {
     let h = `<div class="card mine-sum"><div><small>My share (group)</small><b>${fmtMoney(my.spent, H)}</b></div><div><small>Only me</small><b>${fmtMoney(pt, H)}</b></div><div><small>My total</small><b>${fmtMoney(my.spent + pt, H)}</b></div></div>`;
     h += `<div class="sec-h"><h3>👛 My wallet</h3><button class="link" data-act="walletMove">${ic('plus', 15)} Add / ATM / Count</button></div><div class="card">` +
       Wallet.list(t).map((w) => { const v = Wallet.bal(t, w.id); return `<div class="bal" data-act="walletMove" data-to="${w.id}"><span class="big-e">${w.e}</span><div class="grow"><b>${esc(w.name)}</b>${w.cur !== H ? `<small class="mut">≈ ${fmtMoney(convert(v, w.cur, H) || 0, H)}</small>` : ''}</div><b class="${v < 0 ? 'rtxt' : ''}">${fmtMoney(v, w.cur)}</b></div>`; }).join('') +
-      `<small class="mut">Only on this phone. Choose "Paid with" when you add an expense and it's taken from here.</small></div>`;
+      `<small class="mut">Only on this phone. Choose 💵 Cash or 🌐 Forex card in "Mode of payment" and it's taken from here.</small></div>`;
     const tx = t.wallet.tx.slice(-5).reverse(); const wn = (id) => Wallet.list(t).find((w) => w.id === id);
     if (tx.length) h += `<div class="card small">${tx.map((x) => `<div class="leg"><span>${x.from ? '🏧' : x.note === 'Counted' ? '🔢' : '➕'}</span><span class="grow">${x.from ? `${esc(wn(x.from)?.name || '')} → ` : ''}${esc(wn(x.to)?.name || '')}${x.note && x.note !== 'Counted' ? ` · <span class="mut">${esc(x.note)}</span>` : ''}</span><b>${x.ato >= 0 ? '+' : ''}${fmtMoney(x.ato, wn(x.to)?.cur || H)}</b></div>`).join('')}</div>`;
+    h += PayMode.mineCard(t);
     h += `<div class="sec-h"><h3>🔒 Only-me expenses</h3><button class="link" data-act="persForm">${ic('plus', 15)} Add</button></div>`;
-    h += pl.length ? pl.map((e) => { const c = D.EXP_CATS[e.cat] || D.EXP_CATS.other; return `<div class="exp" data-act="expForm" data-id="${e.id}"><div class="exp-ic" style="--q:${c[2]}">${c[0]}</div><div class="exp-b"><div class="exp-t">${esc(e.t)}</div><div class="exp-s">${fmtDay(e.d)}${e.pw && wn(e.pw) ? ' · ' + wn(e.pw).e + ' ' + esc(wn(e.pw).name) : ''}</div></div><div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b>${e.c !== H ? `<small>${fmtMoney(expHome(e), H)}</small>` : ''}</div></div>`; }).join('')
+    h += pl.length ? pl.map((e) => { const c = D.EXP_CATS[e.cat] || D.EXP_CATS.other; return `<div class="exp" data-act="expForm" data-id="${e.id}"><div class="exp-ic" style="--q:${c[2]}">${c[0]}</div><div class="exp-b"><div class="exp-t">${esc(e.t)}</div><div class="exp-s">${fmtDay(e.d)}${e.pm ? ' · ' + esc(PayMode.short(e.pm)) : e.pw && wn(e.pw) ? ' · ' + wn(e.pw).e + ' ' + esc(wn(e.pw).name) : ''}</div></div><div class="exp-a"><b>${fmtMoney(e.a, e.c)}</b>${e.c !== H ? `<small>${fmtMoney(expHome(e), H)}</small>` : ''}</div></div>`; }).join('')
       : `<div class="card empty small"><b>Shopping for home, gifts…</b><small class="mut">Things you don't split. Never shared with the group.</small></div>`;
     return h;
   },
@@ -352,6 +353,7 @@ const Act = {
   expForm: (d) => Forms.expense(d.id || null),
   expQuick: (d) => Forms.expense(null, { cat: d.c }),
   persForm: () => Forms.expense(null, {}, { personal: true }),
+  pmList: (d) => PayMode.list(+d.i),
   kittyStart: async () => { if (await ask('Start a kitty?', 'A common pot: everyone puts money in, one person keeps the cash, and you choose 🏦 Kitty as "Paid by" for shared bills.', { ok: 'Start' })) { Kitty.ensure(); Kitty.add(); } },
   kittyAdd: () => Kitty.add(),
   kittyMore: () => Kitty.more(),
@@ -392,9 +394,9 @@ const Act = {
   headClose: (d) => { const h = T().heads[d.h]; if (h) put('h', { ...h, closed: 1 }); },
   addPerson: () => Tools.addPerson(),
   settle: async (d) => {
-    const t = T(); const ok = d.ok || await ask('Mark as paid?', `${esc(member(d.from).name)} paid ${esc(member(d.to).name)} ${fmtMoney(+d.amt, t.meta.home)}`, { ok: 'Yes, paid' });
-    if (!ok) return;
-    put('e', { id: uid(8), c0: now(), k: 'settle', t: 'Settlement', a: +d.amt, c: t.meta.home, r: 1, cat: 'other', by: d.from, sp: { m: 'ex', w: { [d.to]: +d.amt } }, d: todayIn(t.meta.tz) });
+    const t = T(); const r = d.pay || await PayMode.ask('🤝 Mark as paid?', `${esc(member(d.from).name)} paid ${esc(member(d.to).name)} <b>${fmtMoney(+d.amt, t.meta.home)}</b>`, { by: d.from, c: t.meta.home });
+    if (!r) return;
+    put('e', { id: uid(8), c0: now(), k: 'settle', t: 'Settlement', a: +d.amt, c: t.meta.home, r: 1, cat: 'other', by: d.from, sp: { m: 'ex', w: { [d.to]: +d.amt } }, d: todayIn(t.meta.tz), ...(r.pm ? { pm: r.pm } : {}), ...(r.pw ? { pw: r.pw } : {}) });
     toast('🤝 Settlement recorded');
   },
   shareMoney: () => {
